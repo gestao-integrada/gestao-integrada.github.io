@@ -962,24 +962,45 @@ begin
       where (m_ida or m_volta) and (fl is null or vg0.linha = fl) and (ft is null or upper(trim(vg0.tipolinha)) = ft)
         and (lk is null or coalesce(vg0.tipolinha, '') || '|' || coalesce(vg0.linha, '') = any(lk))),
     vg2 as (select * from vg where fs is null or sent = fs),
+    -- carro que passou pelas cercas da roteirização (GPS do Monitor) num dia SEM viagem da TFleet nela (ex.: motorista não abriu o BDV):
+    -- vira uma viagem automática "Registro automático (Monitor)" (só aparece se passou em 2+ pontos, ver o having lá embaixo)
+    auto as (
+      select distinct r.roteiro, s.sent, (e.ts at time zone 'America/Belem')::date as data_local,
+             case when s.sent = 'VOLTA' then coalesce(r.rlv[1], nullif(r.rv, ''), r.ri) else coalesce(r.rli[1], nullif(r.ri, ''), r.rv) end as linha,
+             e.frota
+      from bi_cerca_eventos e
+      join pts p on p.cid = e.cerca_id
+      join rts r on r.roteiro = p.roteiro
+      cross join (values ('IDA'), ('VOLTA')) s(sent)
+      where e.tipo = 'entrada' and e.frota is not null
+        and e.ts >= (p_de::timestamp at time zone 'America/Belem') and e.ts < ((p_ate + 1)::timestamp at time zone 'America/Belem')
+        and fl is null and ft is null and fg is null and lk is null and (fs is null or s.sent = fs)
+        and (s.sent = 'IDA' or r.rv <> '' or cardinality(r.rlv) > 0)
+        and not exists (select 1 from vg0 x where x.roteiro = r.roteiro and (x.m_ida or x.m_volta)   -- dia sem nenhuma viagem TFleet dele nessa roteirização
+                        and x.data_local = (e.ts at time zone 'America/Belem')::date
+                        and public.normaliza_tag(x.frota) = e.frota)),
+    vg3 as (
+      select roteiro, sent, data_local, linha, frota, motorista, saida_ts, chegada_ts from vg2
+      union all
+      select roteiro, sent, data_local, linha, frota, 'Registro automático (Monitor)', null::timestamptz, null::timestamptz from auto),
     pas as (
-      select vg2.roteiro, vg2.sent, vg2.data_local, vg2.linha, vg2.frota, vg2.motorista, vg2.saida_ts, vg2.chegada_ts,
+      select vg3.roteiro, vg3.sent, vg3.data_local, vg3.linha, vg3.frota, vg3.motorista, vg3.saida_ts, vg3.chegada_ts,
              p.ordem, p.nome, p.ta, p.td,
-             case when vg2.sent = 'VOLTA' then p.volta else p.ida end as prev, ev.ts as ent, sai.ts as sai
-      from vg2 join pts p on p.roteiro = vg2.roteiro
+             case when vg3.sent = 'VOLTA' then p.volta else p.ida end as prev, ev.ts as ent, sai.ts as sai
+      from vg3 join pts p on p.roteiro = vg3.roteiro
       left join lateral (
         select e.ts from bi_cerca_eventos e
-        where e.cerca_id = p.cid and e.frota = public.normaliza_tag(vg2.frota) and e.tipo = 'entrada'
-          and case when (case when vg2.sent = 'VOLTA' then p.volta else p.ida end) ~ '^\d{1,2}:\d{2}$'
-                   then e.ts between ((vg2.data_local + (case when vg2.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem') - interval '3 hours'
-                                 and ((vg2.data_local + (case when vg2.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem') + interval '3 hours'
-                   else e.ts between vg2.saida_ts - interval '20 minutes' and coalesce(vg2.chegada_ts, vg2.saida_ts + interval '5 hours') + interval '20 minutes' end
-        order by case when (case when vg2.sent = 'VOLTA' then p.volta else p.ida end) ~ '^\d{1,2}:\d{2}$'
-                      then abs(extract(epoch from e.ts - ((vg2.data_local + (case when vg2.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem')))
-                      else extract(epoch from e.ts - vg2.saida_ts) end
+        where e.cerca_id = p.cid and e.frota = public.normaliza_tag(vg3.frota) and e.tipo = 'entrada'
+          and case when (case when vg3.sent = 'VOLTA' then p.volta else p.ida end) ~ '^\d{1,2}:\d{2}$'
+                   then e.ts between ((vg3.data_local + (case when vg3.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem') - interval '3 hours'
+                                 and ((vg3.data_local + (case when vg3.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem') + interval '3 hours'
+                   else e.ts between vg3.saida_ts - interval '20 minutes' and coalesce(vg3.chegada_ts, vg3.saida_ts + interval '5 hours') + interval '20 minutes' end
+        order by case when (case when vg3.sent = 'VOLTA' then p.volta else p.ida end) ~ '^\d{1,2}:\d{2}$'
+                      then abs(extract(epoch from e.ts - ((vg3.data_local + (case when vg3.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem')))
+                      else extract(epoch from e.ts - vg3.saida_ts) end
         limit 1) ev on true
       left join lateral (select min(e.ts) as ts from bi_cerca_eventos e
-                         where e.cerca_id = p.cid and e.frota = public.normaliza_tag(vg2.frota) and e.tipo = 'saida'
+                         where e.cerca_id = p.cid and e.frota = public.normaliza_tag(vg3.frota) and e.tipo = 'saida'
                            and e.ts > ev.ts and e.ts < ev.ts + interval '3 hours') sai on ev.ts is not null),
     fim as (
       select a.*, to_char(a.ent at time zone 'America/Belem', 'HH24:MI') as hr,
@@ -998,7 +1019,9 @@ begin
                      'sai', to_char(sai at time zone 'America/Belem', 'HH24:MI'), 'dif', dif,
                      'status', case when hr is null then 'sem passagem' when dif is null then 'passou'
                                     when dif < -ta then 'adiantado' when dif > td then 'atrasado' else 'no horário' end) order by ordem) as p
-          from fim group by roteiro, sent, data_local, linha, frota, motorista, saida_ts, chegada_ts limit 3000) x)
+          from fim group by roteiro, sent, data_local, linha, frota, motorista, saida_ts, chegada_ts
+          having motorista is distinct from 'Registro automático (Monitor)' or count(distinct hr) >= 2
+          limit 3000) x)
     ) into res;
 
   else
