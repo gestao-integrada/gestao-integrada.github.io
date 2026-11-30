@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "0.6.5-teste",
-  "url": "https://raw.githubusercontent.com/gestao-integrada/gestao-integrada.github.io/claude/project-thread-5k5yvo/monitor-teste/monitor-frota-v18.apk",
-  "notes": "Teste de atualizacao automatica em 1 celular (Device Owner). Nao afeta a frota."
+  "versionCode": 19,
+  "versionName": "0.7.0-teste",
+  "url": "https://raw.githubusercontent.com/gestao-integrada/gestao-integrada.github.io/claude/project-thread-5k5yvo/monitor-teste/monitor-frota-v19.apk",
+  "notes": "Teste: quiosque + comandos remotos. So o celular piloto le este arquivo."
 }
