@@ -43,6 +43,9 @@ alter table public.bi_config add column if not exists grupos jsonb not null defa
 alter table public.bi_config add column if not exists horarios_excluir text not null default 'APRENDIZ, EXTRA';
 -- margem da cerca: parar a até X metros da borda (do lado de fora) conta como dentro (GPS tem erro de ~10–30 m)
 alter table public.bi_config add column if not exists margem_m int not null default 30;
+-- Roteirização: carros que fazem a rota (viagem automática pelo GPS quando não abrem o BDV) e janela do horário (min)
+alter table public.bi_config add column if not exists roteiro_carros text[] not null default '{100,27}';
+alter table public.bi_config add column if not exists roteiro_janela_min int not null default 60;
 
 -- nome da linha contém o termo; termo começando com ^ = "começa com" (ex.: ^CT pega CT1, CT2... e não PROTECT)
 create or replace function public._bi_tem(p_linha text, p_termo text) returns boolean
@@ -962,23 +965,49 @@ begin
       where (m_ida or m_volta) and (fl is null or vg0.linha = fl) and (ft is null or upper(trim(vg0.tipolinha)) = ft)
         and (lk is null or coalesce(vg0.tipolinha, '') || '|' || coalesce(vg0.linha, '') = any(lk))),
     vg2 as (select * from vg where fs is null or sent = fs),
-    -- carro que passou pelas cercas da roteirização (GPS do Monitor) num dia SEM viagem da TFleet nela (ex.: motorista não abriu o BDV):
-    -- vira uma viagem automática "Registro automático (Monitor)" (só aparece se passou em 2+ pontos, ver o having lá embaixo)
-    auto as (
-      select distinct r.roteiro, s.sent, (e.ts at time zone 'America/Belem')::date as data_local,
-             case when s.sent = 'VOLTA' then coalesce(r.rlv[1], nullif(r.rv, ''), r.ri) else coalesce(r.rli[1], nullif(r.ri, ''), r.rv) end as linha,
-             e.frota
+    -- VIAGEM AUTOMÁTICA (GPS do Monitor) num dia em que o carro NÃO tem viagem da TFleet nas linhas da roteirização
+    -- (ex.: motorista não abriu o BDV ou abriu com outro nome). Roteirizações "irmãs" = as que têm alguma linha em comum
+    -- (ex.: INTERMUNICIPAL + PARADAS DE EMBARQUE, as duas da PGM X BELEM). Vale só se o carro bateu o horário
+    -- (± bi_config.roteiro_janela_min) nas irmãs:
+    --   carros da rota (bi_config.roteiro_carros, ex. 100 e 27): pelo menos 1 ponto em CADA irmã;
+    --   qualquer outro carro: TODOS os pontos de todas as irmãs (viagem completa).
+    sent2 as (select * from (values ('IDA'), ('VOLTA')) s(sent) where fs is null or s.sent = fs),
+    irma as (
+      select a.roteiro, b.roteiro as r2 from rts a join rts b
+        on b.roteiro = a.roteiro
+        or (a.rli && b.rli) or (a.rlv && b.rlv) or (a.ri <> '' and a.ri = b.ri) or (a.rv <> '' and a.rv = b.rv)),
+    bate as (   -- pontos (com horário) que o carro passou dentro da janela, por dia/sentido/roteirização
+      select (e.ts at time zone 'America/Belem')::date as dia, e.frota, s.sent, p.roteiro, count(distinct p.cid) as n
       from bi_cerca_eventos e
       join pts p on p.cid = e.cerca_id
-      join rts r on r.roteiro = p.roteiro
-      cross join (values ('IDA'), ('VOLTA')) s(sent)
+      cross join sent2 s
       where e.tipo = 'entrada' and e.frota is not null
         and e.ts >= (p_de::timestamp at time zone 'America/Belem') and e.ts < ((p_ate + 1)::timestamp at time zone 'America/Belem')
-        and fl is null and ft is null and fg is null and lk is null and (fs is null or s.sent = fs)
-        and (s.sent = 'IDA' or r.rv <> '' or cardinality(r.rlv) > 0)
-        and not exists (select 1 from vg0 x where x.roteiro = r.roteiro and (x.m_ida or x.m_volta)   -- dia sem nenhuma viagem TFleet dele nessa roteirização
-                        and x.data_local = (e.ts at time zone 'America/Belem')::date
-                        and public.normaliza_tag(x.frota) = e.frota)),
+        and (case when s.sent = 'VOLTA' then p.volta else p.ida end) ~ '^\d{1,2}:\d{2}$'
+        and abs(extract(epoch from e.ts - ((((e.ts at time zone 'America/Belem')::date)
+              + (case when s.sent = 'VOLTA' then p.volta else p.ida end)::time) at time zone 'America/Belem'))) / 60
+            <= coalesce(cfg.roteiro_janela_min, 60)
+      group by 1, 2, 3, 4),
+    total as (select roteiro, s.sent, count(distinct cid) as n from pts cross join sent2 s
+              where (case when s.sent = 'VOLTA' then volta else ida end) ~ '^\d{1,2}:\d{2}$' group by 1, 2),
+    cand as (select distinct dia, frota, sent, roteiro from bate where fl is null and ft is null and fg is null and lk is null),
+    auto as (
+      select c.roteiro, c.sent, c.dia as data_local,
+             case when c.sent = 'VOLTA' then coalesce(r.rlv[1], nullif(r.rv, ''), r.ri) else coalesce(r.rli[1], nullif(r.ri, ''), r.rv) end as linha,
+             c.frota
+      from cand c join rts r on r.roteiro = c.roteiro
+      where (c.sent = 'IDA' or r.rv <> '' or cardinality(r.rlv) > 0)
+        -- nenhuma viagem TFleet dele nas linhas dessa roteirização (nem nas irmãs) nesse dia
+        and not exists (select 1 from vg0 x join irma i on i.r2 = x.roteiro
+                        where i.roteiro = c.roteiro and (x.m_ida or x.m_volta) and x.data_local = c.dia
+                          and public.normaliza_tag(x.frota) = c.frota)
+        and not exists (   -- alguma irmã que não bateu
+              select 1 from irma i
+              left join bate b on b.roteiro = i.r2 and b.dia = c.dia and b.frota = c.frota and b.sent = c.sent
+              left join total t on t.roteiro = i.r2 and t.sent = c.sent
+              where i.roteiro = c.roteiro and t.n is not null
+                and case when c.frota = any (coalesce(cfg.roteiro_carros, '{}')) then coalesce(b.n, 0) = 0
+                         else coalesce(b.n, 0) < t.n end)),
     vg3 as (
       select roteiro, sent, data_local, linha, frota, motorista, saida_ts, chegada_ts from vg2
       union all
@@ -1020,7 +1049,7 @@ begin
                      'status', case when hr is null then 'sem passagem' when dif is null then 'passou'
                                     when dif < -ta then 'adiantado' when dif > td then 'atrasado' else 'no horário' end) order by ordem) as p
           from fim group by roteiro, sent, data_local, linha, frota, motorista, saida_ts, chegada_ts
-          having motorista is distinct from 'Registro automático (Monitor)' or count(distinct hr) >= 2
+          having motorista is distinct from 'Registro automático (Monitor)' or count(hr) >= 1
           limit 3000) x)
     ) into res;
 
