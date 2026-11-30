@@ -1,6 +1,9 @@
 {
-  "versionCode": 22,
-  "versionName": "0.7.3-teste",
-  "url": "https://raw.githubusercontent.com/gestao-integrada/gestao-integrada.github.io/claude/project-thread-5k5yvo/monitor-teste/monitor-frota-v22.apk",
-  "notes": "Teste: quiosque + comandos remotos. So o celular piloto le este arquivo."
+  "versionCode": 23,
+  "versionName": "0.7.4-teste",
+  "url": "https://raw.githubusercontent.com/gestao-integrada/gestao-integrada.github.io/claude/project-thread-5k5yvo/monitor-teste/monitor-frota-v23.apk",
+  "notes": "Teste: acesso remoto via host+MacroDroid, apps auxiliares, apps de admin atras do codigo.",
+  "apps": [
+    {"pkg": "com.carriez.flutter_hbb", "name": "RustDesk (host)", "versionCode": 2071, "url": "https://raw.githubusercontent.com/gestao-integrada/gestao-integrada.github.io/claude/project-thread-5k5yvo/monitor-teste/apps/rustdesk-1.5.3-aarch64.apk"}
+  ]
 }
