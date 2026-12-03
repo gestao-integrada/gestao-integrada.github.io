@@ -10,7 +10,7 @@
 #  1. Cria o usuário "quiosque" (sem senha, sem sudo) que entra sozinho ao ligar.
 #  2. Esse usuário abre só o Chrome em tela cheia no link do totem (sem barra, sem atalhos, sem trocar de tela),
 #     com teclado na tela (letras e números) quando o passageiro toca num campo (CPF, nome, e-mail).
-#  3. Para sair: 5 toques rápidos no canto superior esquerdo -> teclado de senha -> volta para a tela de login
+#  3. Para sair: segurar 10 s no canto superior esquerdo -> teclado de senha -> volta para a tela de login
 #     normal do Ubuntu (o técnico entra com o usuário dele). Ao reiniciar, volta sozinho ao quiosque.
 #  4. Serviço totem-agente: manda hardware (CPU, RAM, disco, temperatura, rede, uptime) e o log das páginas
 #     abertas para o Supabase do Monitor, e recebe comandos da Central (recarregar, reiniciar, voltar ao quiosque).
@@ -217,7 +217,7 @@ ok "Serviços ligados"
 
 echo
 ok "INSTALADO. Reinicie para entrar no modo quiosque:  sudo reboot"
-echo "   Sair do quiosque: 5 toques rápidos no canto SUPERIOR ESQUERDO da tela -> senha."
+echo "   Sair do quiosque: segurar 10 s no canto SUPERIOR ESQUERDO da tela (ou Ctrl+Shift+F12) -> senha."
 echo "   No modo normal use o Firefox: o Chrome deste computador fica travado (sem DevTools/configurações)."
 echo "   Voltar ao quiosque: reiniciar, ou no modo normal abrir o app 'Voltar ao modo quiosque'."
 echo "   Desfazer tudo: sudo bash $0 --remover"

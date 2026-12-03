@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Agente do totem (Gestão Integrada).
 # - Envia hardware (CPU, RAM, disco, temperatura, rede, uptime) e o log de páginas abertas ao Supabase.
-# - Põe a "porta de saída" com senha na página do quiosque (5 toques no canto superior esquerdo).
+# - Põe a "porta de saída" com senha na página do quiosque (segurar 10 s no canto superior esquerdo, ou Ctrl+Shift+F12).
 # - Recebe comandos da Central: recarregar, voltar ao quiosque, sair do quiosque, reiniciar.
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.1.0"
+VERSAO = "1.2.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
@@ -123,7 +123,7 @@ def voltar_quiosque(motivo):
 SOBREPOSICAO_JS = r"""
 (function(){
 if (window.__totemOK) return; window.__totemOK = true;
-var toques = [], host, raiz, aberto = false, digitos = "", fechaT;
+var host, raiz, aberto = false, digitos = "", fechaT;
 function montar(){
   if (host && host.isConnected) return;
   var pai = document.documentElement; if (!pai) return;
@@ -132,7 +132,7 @@ function montar(){
   pai.appendChild(host);
   raiz = host.attachShadow({mode:"closed"});
   raiz.innerHTML = '<style>'
-   + '.c{position:fixed;left:0;top:0;width:70px;height:70px;background:transparent;-webkit-tap-highlight-color:transparent}'
+   + '.c{position:fixed;left:0;top:0;width:110px;height:110px;background:transparent;-webkit-tap-highlight-color:transparent;touch-action:none;border-radius:0 0 60px 0}'
    + '.f{position:fixed;inset:0;background:rgba(15,23,42,.72);display:none;align-items:center;justify-content:center;font:18px system-ui,sans-serif}'
    + '.b{background:#fff;border-radius:16px;padding:20px;width:300px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}'
    + '.t{font-weight:700;color:#0f172a;margin-bottom:6px}.m{color:#5b6678;font-size:14px;min-height:20px;margin:6px 0}'
@@ -149,11 +149,19 @@ function montar(){
     b.addEventListener("click", function(ev){ ev.stopPropagation(); tecla(k); }); g.appendChild(b);
   });
   raiz.querySelector(".x").addEventListener("click", fechar);
-  raiz.querySelector(".c").addEventListener("pointerdown", function(ev){
-    ev.preventDefault(); ev.stopPropagation(); var t = Date.now();
-    toques = toques.filter(function(x){ return t - x < 4000; }); toques.push(t);
-    if (toques.length >= 5) { toques = []; abrir(); }
+  // segurar 10 s no canto superior esquerdo abre a senha (o anel azul mostra o tempo)
+  var c = raiz.querySelector(".c"), segT = null, ini = 0, animT = null;
+  function soltar(){ clearTimeout(segT); clearInterval(animT); segT = null; c.style.boxShadow = "none"; }
+  c.addEventListener("pointerdown", function(ev){
+    ev.preventDefault(); ev.stopPropagation(); soltar(); ini = Date.now();
+    animT = setInterval(function(){
+      var p = Math.min(1, (Date.now() - ini) / 10000);
+      c.style.boxShadow = "inset 0 0 0 " + Math.round(4 + p * 46) + "px rgba(37,99,235," + (0.15 + p * 0.5).toFixed(2) + ")";
+    }, 200);
+    segT = setTimeout(function(){ soltar(); abrir(); }, 10000);
   });
+  ["pointerup","pointercancel","pointerleave"].forEach(function(n){ c.addEventListener(n, soltar); });
+  c.addEventListener("contextmenu", function(ev){ ev.preventDefault(); });
 }
 function el(s){ return raiz.querySelector(s); }
 function mostrar(){ el(".d").textContent = digitos.replace(/./g, "●"); }
@@ -172,6 +180,7 @@ function tecla(k){
   } else if (digitos.length < 12) { digitos += k; }
   mostrar();
 }
+window.__totemAbrir = function(){ montar(); abrir(); };
 window.__totemResp = function(ok, texto){ if (!raiz) return; msg(texto || (ok ? "Saindo do modo totem…" : "Senha errada")); if (ok) setTimeout(fechar, 4000); };
 if (document.documentElement) montar();
 document.addEventListener("DOMContentLoaded", montar);
@@ -179,6 +188,7 @@ setInterval(montar, 2000);
 // teclado físico: bloqueia F1-F12 e atalhos de Ctrl/Alt (deixa copiar, colar, recortar, desfazer, selecionar tudo)
 window.addEventListener("keydown", function(e){
   var k = (e.key || "").toLowerCase();
+  if (e.ctrlKey && e.shiftKey && k === "f12" && window.__totemAbrir) { e.preventDefault(); e.stopImmediatePropagation(); window.__totemAbrir(); return; }
   var edicao = (e.ctrlKey || e.metaKey) && !e.altKey && ["a","c","v","x","z","y"].indexOf(k) >= 0;
   if (/^f([1-9]|1[0-2])$/.test(k) || e.metaKey || (e.altKey && !edicao) || ((e.ctrlKey || e.metaKey) && !edicao) || k === "contextmenu") {
     e.preventDefault(); e.stopImmediatePropagation();
