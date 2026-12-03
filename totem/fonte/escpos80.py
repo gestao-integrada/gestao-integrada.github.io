@@ -96,8 +96,8 @@ def escpos(todas):
         bloco = todas[k:k + 255]
         n = len(bloco)
         out += b"\x1dv0\x00" + bytes([bl & 255, bl >> 8, n & 255, n >> 8]) + b"".join(bloco)
-    out += b"\x1bd\x04"                                 # avança 4 linhas
-    out += b"\x1dV\x42\x00"                             # GS V 66 0: avança até a guilhotina e corta
+    out += b"\x1bd\x06"                                 # avança 6 linhas (texto passa da guilhotina)
+    out += b"\x1dV\x00"                                 # GS V 0: corte (testado na ICOD PT80KM; GS V 66 não corta nela)
     return bytes(out)
 
 
