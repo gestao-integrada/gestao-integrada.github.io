@@ -778,7 +778,7 @@ while true; do
   "$NAV" --kiosk "$URL" \
     --user-data-dir="$PERFIL" \
     --remote-debugging-port="$PORTA" --remote-allow-origins="http://127.0.0.1:$PORTA" \
-    --window-position=0,0 --window-size="${W:-1080},${H:-1920}" \
+    --force-device-scale-factor="${ESCALA:-1}" --window-position=0,0 --window-size="${W:-1080},${H:-1920}" \
     --no-first-run --no-default-browser-check --noerrdialogs --disable-session-crashed-bubble \
     --disable-features=Translate,TranslateUI,MediaRouter --password-store=basic \
     --kiosk-printing --overscroll-history-navigation=0 --disable-pinch \
