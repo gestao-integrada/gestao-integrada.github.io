@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.9.0"
+VERSAO = "1.9.1"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -161,8 +161,11 @@ function montar(){
   // segurar 10 s em QUALQUER lugar da tela abre a senha (barra azul no topo mostra o tempo depois de 2 s)
   var c = raiz.querySelector(".c"), segT = null, ini = 0, animT = null, x0 = 0, y0 = 0;
   function soltar(){ clearTimeout(segT); clearInterval(animT); segT = null; c.style.width = "0"; }
+  // só conta segurando em área vazia: em campo, lista, botão ou link não conta (a lista aberta "engole" o soltar do dedo)
+  var INTERATIVO = "input,select,textarea,button,a,label,option,summary,[contenteditable],[role=button],[role=option],[role=listbox],[onclick],.swal2-container";
   document.addEventListener("pointerdown", function(ev){
     if (aberto) return;
+    if (ev.button > 0 || (ev.target && ev.target.closest && ev.target.closest(INTERATIVO))) { soltar(); return; }
     soltar(); ini = Date.now(); x0 = ev.clientX; y0 = ev.clientY;
     animT = setInterval(function(){
       var d = Date.now() - ini;
@@ -173,7 +176,8 @@ function montar(){
   document.addEventListener("pointermove", function(ev){
     if (segT && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 40) soltar();
   }, true);
-  ["pointerup","pointercancel"].forEach(function(n){ document.addEventListener(n, soltar, true); });
+  ["pointerup","pointercancel","click","change","input","keydown","wheel","scroll"].forEach(function(n){ document.addEventListener(n, soltar, true); });
+  window.addEventListener("blur", soltar); document.addEventListener("visibilitychange", soltar);
 }
 function el(s){ return raiz.querySelector(s); }
 function mostrar(){ el(".d").textContent = digitos.replace(/./g, "●"); }
