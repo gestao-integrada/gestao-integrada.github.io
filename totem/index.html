@@ -78,7 +78,7 @@ const ATUALIZA_S=30, OFFLINE_MIN=3;
 const MODO={quiosque:["Quiosque","#16a34a"],normal:["Modo normal","#ea580c"],login:["Tela de login","#ca8a04"],sem_tela:["Sem tela","#64748b"]};
 const TIPO={pagina:"Página aberta",bloqueado:"Bloqueado (fora do site)",pin_errado:"Senha errada",pin_bloqueado:"Senha bloqueada 5 min",
   saida_quiosque:"Saiu do quiosque",volta_quiosque:"Voltou ao quiosque",comando:"Comando executado",agente_iniciou:"Agente iniciou (ligou/reiniciou)",
-  painel:"Ação pela Central",url_inicial:"Link inicial trocado",aba_fechada:"Janela extra fechada",teclado:"Teclado na tela",politica_ajustada:"Trava do navegador ajustada"};
+  painel:"Ação pela Central",url_inicial:"Link inicial trocado",impressora:"Impressora mudou de estado",aba_fechada:"Janela extra fechada",teclado:"Teclado na tela",politica_ajustada:"Trava do navegador ajustada"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},
@@ -137,6 +137,33 @@ function desenharLista(){
       <div class="l">${esc(u.url_atual||u.url_inicial||"")}</div></button>`}).join("");
   $("totens").querySelectorAll(".tc").forEach(b=>b.onclick=()=>{SEL=b.dataset.id;ls.set("tf_totem_sel",SEL);carregar()});
 }
+const ALERTA={"media-empty":"SEM PAPEL","media-empty-error":"SEM PAPEL","media-empty-warning":"SEM PAPEL","media-low":"Papel acabando","media-low-report":"Papel acabando","media-needed":"Sem papel",
+  "offline-report":"Desligada / desconectada","offline":"Desligada / desconectada","door-open":"Tampa aberta","cover-open":"Tampa aberta","paused":"Pausada","other":"Erro"};
+function caixaImpressora(t,im){
+  if(!im)return '<div class="box"><h2>Impressora</h2><div class="nota">O totem ainda não mandou dados da impressora (precisa do programa versão 1.4 ou mais nova: botão "Atualizar programa do totem").</div></div>';
+  if(!im.cups)return '<div class="box"><h2>Impressora</h2><div class="nota">Serviço de impressão (CUPS) não encontrado no totem.</div></div>';
+  const f=(im.filas||[]).find(x=>x.nome===im.padrao)||(im.filas||[])[0];
+  const al=f&&f.alertas?f.alertas.split(/[ ,]+/).filter(Boolean).map(a=>ALERTA[a]||a).join(", "):"";
+  const ruim=!f||f.estado==="parada"||/SEM PAPEL|Desligada|Tampa|Erro|Sem papel/.test(al);
+  const base=+(t.cfg.papel_base||0), usados=Math.max(0,(im.impressoes_total||0)-base), cap=+(t.cfg.etiquetas_por_rolo||0);
+  const resta=cap?Math.max(0,cap-usados):null, pct=cap?Math.round(100*resta/cap):null;
+  const dis=EDITA?"":" disabled";
+  return `<div class="box"><h2>Impressora ${f?`<span class="tag" style="background:${ruim?"#dc2626":al?"#ea580c":"#16a34a"}">${ruim?"Com problema":al?"Atenção":"OK"}</span>`:'<span class="tag" style="background:#64748b">Não configurada</span>'}</h2>
+    <div class="kpis">
+      ${kpi("Fila padrão",esc(im.padrao||"nenhuma"))}
+      ${kpi("Situação",f?esc(f.estado)+(al?" · "+esc(al):""):"—",ruim?"ruim":al?"atn":"")}
+      ${kpi("Impressões hoje",im.impressoes_hoje??"—")}
+      ${kpi("Impressões no rolo atual",usados+(cap?" de "+cap:""),pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
+      ${kpi("Rolo restante",pct==null?"defina o rolo":pct+"%",pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
+      ${kpi("Total desde a instalação",(im.impressoes_total??0)+" ("+(im.paginas_total??0)+" pág.)")}
+    </div>
+    <div class="nota" style="margin-top:8px">Dispositivo: ${esc(f&&f.dispositivo||"—")} · USB: ${esc((im.usb||[]).join(" | ")||"nenhuma impressora USB vista")} · última impressão ${dh(im.ultima_impressao)}${t.cfg.papel_trocado_em?" · rolo trocado "+dh(t.cfg.papel_trocado_em):""}</div>
+    <div class="acts" style="margin-top:8px"><button class="btn sm" data-a="papel"${dis}>Troquei o rolo agora</button>
+      <label class="nota">Etiquetas por rolo <input id="cRolo" type="number" min="1" style="width:90px;border:1px solid var(--line);border-radius:8px;padding:4px 6px" value="${cap||""}"></label>
+      <button class="btn sm" data-c="rolo"${dis}>Salvar</button></div>
+    <div class="nota" style="margin-top:6px">"Sem papel" só aparece se o driver da impressora informar ao Ubuntu; a estimativa do rolo vale sempre (contagem de impressões).</div>
+  </div>`;
+}
 function kpi(nome,val,cls){return `<div class="kpi ${cls||""}"><b>${val}</b><span>${nome}</span></div>`}
 function grafico(serie){
   if(!serie||serie.length<2)return '<div class="nota">Gráfico aparece depois de alguns minutos de dados.</div>';
@@ -167,6 +194,7 @@ function desenharDetalhe(){
     <div class="nota" style="margin-top:8px">IP ${esc(r.ip||"—")} · ${esc(r.interface||"")} · ↓${r.rx_mb??"—"} MB ↑${r.tx_mb??"—"} MB desde que ligou · ${esc(u.so||"")} · ${esc(u.cpu_modelo||"")} · navegador ${esc(u.navegador||"fechado")} · agente ${esc(u.versao_agente||"")}</div>
     <div class="nota">Página agora: ${u.url_atual?`<a href="${esc(u.url_atual)}" target="_blank" rel="noopener">${esc(u.titulo_atual||u.url_atual)}</a>`:"—"}</div>
   </div>
+  ${caixaImpressora(t,u.impressora)}
   <div class="box"><h2>Uso nas últimas ${HORAS} h</h2>${grafico(D.serie)}</div>
   <div class="box"><h2>Comandos</h2>
     <div class="acts">
@@ -174,6 +202,7 @@ function desenharDetalhe(){
       <button class="btn" data-a="voltar_quiosque"${dis}>Voltar ao quiosque</button>
       <button class="btn" data-a="sair_quiosque"${dis}>Sair do quiosque</button>
       <button class="btn r" data-a="reiniciar"${dis}>Reiniciar totem</button>
+      <button class="btn" data-a="atualizar"${dis}>Atualizar programa do totem</button>
     </div>${cmd}
     <div class="nota" style="margin-top:6px">O totem busca comandos a cada 1 min. "Voltar ao quiosque" fecha qualquer sessão aberta no modo normal.</div>
   </div>
@@ -216,7 +245,9 @@ function csv(){const ev=filtrados(),t=D.totens.find(x=>x.id===SEL)||{};
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download="totem-"+(t.nome||t.id)+"-eventos.csv";a.click();
 }
 const PERG={sair_quiosque:"Tirar o totem do modo quiosque? Ele vai para a tela de login do Ubuntu (volta sozinho em 10 min se ninguém entrar).",
-  reiniciar:"Reiniciar o computador do totem?",voltar_quiosque:"Voltar ao quiosque? Se alguém estiver usando o modo normal, a sessão será fechada."};
+  reiniciar:"Reiniciar o computador do totem?",
+  atualizar:"Baixar e instalar a versão mais nova do programa do totem? A tela do totem reinicia sozinha em uns 3 a 5 minutos.",
+  papel:"Registrar que o rolo de papel foi trocado agora? O contador do rolo volta a zero.",voltar_quiosque:"Voltar ao quiosque? Se alguém estiver usando o modo normal, a sessão será fechada."};
 async function acao(t,a){
   if(PERG[a]&&!confirm(PERG[a]))return;
   try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:a,p_valor:null});carregar()}catch(e){alert(e.message)}
@@ -227,6 +258,7 @@ async function ajuste(t,c){
   if(c==="nome")v=$("cNome").value.trim();
   if(c==="url")v=$("cUrl").value.trim();
   if(c==="hosts")v=$("cHosts").value.trim();
+  if(c==="rolo")v=$("cRolo").value.trim();
   if(c==="senha"){const s=$("cSenha").value.trim();if(!/^\d{4,12}$/.test(s)){alert("A senha do totem é só números, de 4 a 12 dígitos (o teclado do totem é numérico).");return}v=await sha256(s)}
   try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:c,p_valor:v});carregar()}catch(e){alert(e.message)}
 }
