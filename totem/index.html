@@ -140,10 +140,13 @@ function desenharLista(){
       <b>${esc(t.nome||t.id)}</b> <span class="tag" style="background:${s.cor}">${esc(s.txt)}</span>
       <div class="l">Visto ${esc(idade(s.m))} · CPU ${u.cpu_pct??"—"}% · ${u.temp_c??"—"} °C</div>
       <div class="l">${esc(u.url_atual||u.url_inicial||"")}</div></button>`}).join("")
-    +`<div class="tc" style="border-left-color:#cbd5e1;cursor:default"><b>+ Novo totem</b><div class="nota" style="white-space:normal">Não precisa cadastrar aqui: instale o programa no totem novo
-      (<code>sudo bash instalar.sh --nome "Totem 02"</code>) e ele aparece nesta lista sozinho em 1 minuto. Clique num totem para ver os dados, comandos e eventos dele.</div></div>`;
+    +`<div class="tc" style="border-left-color:#cbd5e1;cursor:default"><b>+ Novo totem</b><div class="nota" style="white-space:normal">Não precisa cadastrar aqui. No totem novo (Ubuntu), abra o Terminal, cole o comando abaixo (troque o nome) e digite a senha do Ubuntu.
+      Ele instala tudo (quiosque, teclado, impressora, modo offline, acesso remoto, proteção), aparece nesta lista em 1 minuto e depois se atualiza sozinho.
+      <code id="cmdInst" style="display:block;margin:6px 0;padding:6px;background:#0f172a;color:#e2e8f0;border-radius:6px;word-break:break-all">${esc(CMD_INST)}</code>
+      <button class="btn sm" onclick="event.stopPropagation();navigator.clipboard.writeText(CMD_INST)">Copiar comando</button></div></div>`;
   $("totens").querySelectorAll(".tc").forEach(b=>b.onclick=()=>{SEL=b.dataset.id;ls.set("tf_totem_sel",SEL);carregar()});
 }
+const CMD_INST='wget -qO /tmp/instalar.sh https://gestao-integrada.github.io/totem/instalar.sh && sudo bash /tmp/instalar.sh --nome "Totem 02"';
 const ALERTA={"media-empty":"SEM PAPEL","media-empty-error":"SEM PAPEL","media-empty-warning":"SEM PAPEL","media-low":"Papel acabando","media-low-report":"Papel acabando","media-needed":"Sem papel",
   "offline-report":"Desligada / desconectada","offline":"Desligada / desconectada","door-open":"Tampa aberta","cover-open":"Tampa aberta","paused":"Pausada","other":"Erro"};
 function caixaInternet(a){
