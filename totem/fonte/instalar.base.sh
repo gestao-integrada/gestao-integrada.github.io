@@ -75,7 +75,7 @@ info "Nome: $NOME   Rotação da tela: $ROTACAO"
 info "Instalando pacotes (pode levar alguns minutos)…"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-websocket x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
+apt-get install -y -qq python3 python3-websocket poppler-utils x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
@@ -161,6 +161,9 @@ EOT
 # F12/Ctrl+Shift+I são bloqueados na página) (valem para o Chrome deste computador todo; no modo normal use o Firefox)
 POL='{
   "RemoteDebuggingAllowed": true,
+  "PrintHeaderFooter": false,
+  "PrintPreviewUseSystemDefaultPrinter": true,
+  "DefaultPrinterSelection": "{ \"kind\": \"local\", \"namePattern\": \"TOTEM_80MM\" }",
   "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
   "URLAllowlist": ["chrome://print/*"],
   "IncognitoModeAvailability": 1,
@@ -196,17 +199,67 @@ sleep 2
   echo "== filas"; LC_ALL=C lpstat -p -d -v 2>&1
   true
 } > /var/lib/totem/impressora-diag.txt 2>&1 || true
-FILA_EXIST=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://custom|vkp|kpm' | head -1 | sed -E 's/^device for ([^:]+):.*/\1/' || true)
-URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/custom/ {print $2; exit}' || true)
-DRV=$(lpinfo -m 2>/dev/null | grep -i -E 'vkp80|custom' | head -1 | awk '{print $1}' || true)
-if [ -n "$FILA_EXIST" ]; then
-  lpoptions -d "$FILA_EXIST" >/dev/null && ok "Impressora já configurada: $FILA_EXIST (agora é a padrão)"
-elif [ -n "$URI_USB" ] && [ -n "$DRV" ]; then
-  lpadmin -p TOTEM -E -v "$URI_USB" -m "$DRV" && lpoptions -d TOTEM >/dev/null && ok "Impressora criada: TOTEM ($DRV)"
-elif [ -n "$URI_USB" ]; then
-  info "Impressora Custom vista no USB ($URI_USB), mas o driver da Custom não está instalado. Ver /var/lib/totem/impressora-diag.txt"
+# fila TOTEM_80MM: driver próprio (PDF -> ESC/POS) que corta a sobra branca e centraliza nos 72 mm úteis do rolo de 80 mm
+install -m 755 -o root -g root /opt/totem/escpos80.py /usr/lib/cups/filter/totem-escpos
+mkdir -p /usr/share/ppd/totem
+cat > /usr/share/ppd/totem/totem-80mm.ppd <<'EOT'
+*PPD-Adobe: "4.3"
+*FormatVersion: "4.3"
+*FileVersion: "1.6"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*PCFileName: "TOTEM80.PPD"
+*Manufacturer: "Totem"
+*Product: "(Termica 80mm)"
+*ModelName: "Totem Termica 80mm ESC/POS"
+*ShortNickName: "Totem Termica 80mm"
+*NickName: "Totem Termica 80mm ESC/POS"
+*PSVersion: "(3010.000) 0"
+*LanguageLevel: "3"
+*ColorDevice: False
+*DefaultColorSpace: Gray
+*FileSystem: False
+*Throughput: "1"
+*LandscapeOrientation: Plus90
+*TTRasterizer: Type42
+*cupsVersion: 2.4
+*cupsManualCopies: False
+*cupsFilter: "application/pdf 0 totem-escpos"
+*OpenUI *PageSize/Tamanho: PickOne
+*OrderDependency: 10 AnySetup *PageSize
+*DefaultPageSize: X80MMY177MM
+*PageSize X80MMY177MM/Etiqueta 80 x 177 mm: "<</PageSize[226.77 501.73]/ImagingBBox null>>setpagedevice"
+*PageSize X80MMY297MM/Rolo 80 x 297 mm: "<</PageSize[226.77 841.89]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageSize
+*OpenUI *PageRegion: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: X80MMY177MM
+*PageRegion X80MMY177MM/Etiqueta 80 x 177 mm: "<</PageSize[226.77 501.73]/ImagingBBox null>>setpagedevice"
+*PageRegion X80MMY297MM/Rolo 80 x 297 mm: "<</PageSize[226.77 841.89]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageRegion
+*DefaultImageableArea: X80MMY177MM
+*ImageableArea X80MMY177MM/Etiqueta 80 x 177 mm: "0 0 226.77 501.73"
+*ImageableArea X80MMY297MM/Rolo 80 x 297 mm: "0 0 226.77 841.89"
+*DefaultPaperDimension: X80MMY177MM
+*PaperDimension X80MMY177MM/Etiqueta 80 x 177 mm: "226.77 501.73"
+*PaperDimension X80MMY297MM/Rolo 80 x 297 mm: "226.77 841.89"
+*DefaultResolution: 203dpi
+*DefaultFont: Courier
+*Font Courier: Standard "(002.004S)" Standard ROM
+EOT
+# usa a mesma porta USB da fila padrão atual (ICOD_PT80KM no totem01); senão a 1ª impressora USB térmica vista
+URI_USB=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://(icod|custom)|pt80|vkp|kpm' | grep -v '^device for TOTEM_80MM:' | head -1 | sed -E 's/^device for [^:]+: //' || true)
+[ -n "$URI_USB" ] || URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/(icod|custom)/ {print $2; exit}' || true)
+[ -n "$URI_USB" ] || URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && $2 ~ /^usb:\/\// {print $2; exit}' || true)
+if [ -n "$URI_USB" ]; then
+  if lpadmin -p TOTEM_80MM -E -v "$URI_USB" -P /usr/share/ppd/totem/totem-80mm.ppd -D "Totem 80mm (etiqueta centralizada)" -o printer-error-policy=retry-job \
+     && lpadmin -d TOTEM_80MM; then
+    ok "Impressora TOTEM_80MM criada e definida como padrão ($URI_USB)"
+  else
+    info "Não consegui criar a fila TOTEM_80MM. Ver /var/lib/totem/impressora-diag.txt"
+  fi
 else
-  info "Nenhuma impressora Custom vista no USB. Ver /var/lib/totem/impressora-diag.txt"
+  info "Nenhuma impressora USB vista. Ver /var/lib/totem/impressora-diag.txt"
 fi
 echo "---- impressora (mande foto disto) ----"; tail -25 /var/lib/totem/impressora-diag.txt || true; echo "---------------------------------------"
 

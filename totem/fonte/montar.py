@@ -3,7 +3,7 @@
 import os
 d = os.path.dirname(os.path.abspath(__file__))
 partes = []
-for nome in ("agente.py", "sessao.sh", "autologin.sh", "voltar.sh"):
+for nome in ("agente.py", "sessao.sh", "autologin.sh", "voltar.sh", "escpos80.py"):
     txt = open(os.path.join(d, nome)).read()
     fim = "FIM_" + nome.replace(".", "_").upper()
     assert fim not in txt
