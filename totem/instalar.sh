@@ -109,7 +109,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.9.4"
+VERSAO = "1.9.5"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -252,7 +252,7 @@ function montar(){
    + '.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}'
    + 'button{font:600 22px system-ui,sans-serif;padding:14px 0;border-radius:10px;border:1px solid #d6dbe4;background:#f4f6fb;color:#0f172a}'
    + 'button.ok{background:#2563eb;color:#fff;border-color:#2563eb}.x{margin-top:10px;width:100%;font-size:16px}'
-   + '.v{position:fixed;right:6px;bottom:3px;font:11px system-ui,sans-serif;color:#64748b;opacity:.7;pointer-events:none}'
+   + '.v{position:fixed;right:8px;bottom:6px;font:600 14px system-ui,sans-serif;color:#334155;background:rgba(255,255,255,.75);padding:2px 8px;border-radius:8px;pointer-events:none}'
    + '</style><div class="c"></div><div class="v">totem v__VERSAO__</div><div class="f"><div class="b"><div class="t">Sair do modo totem</div>'
    + '<div class="m">Digite a senha</div><div class="d"></div><div class="g"></div>'
    + '<button class="x">Cancelar</button></div></div>'
@@ -507,6 +507,61 @@ if (/\/totem\/voucher\/?$/.test(P)) {
   }
   document.addEventListener("DOMContentLoaded", prepararData);
   setInterval(prepararData, 1000);
+  // listas (empresa, rota, horário…): no toque abre uma lista grande com todas as opções
+  var lst = null;
+  function rotulo(sel){
+    var l = sel.id && document.querySelector('label[for="' + sel.id + '"]');
+    var t = (l && l.textContent || sel.getAttribute("aria-label") || sel.name || sel.id || "Escolha").trim();
+    return t.replace(/[:*]+\s*$/, "");
+  }
+  function abrirLista(sel){
+    var ops = Array.prototype.filter.call(sel.options, function(o){ return o.value !== "" && !o.disabled; });
+    if (!ops.length) { avisar("Sem opções", "Escolha primeiro o campo anterior (ex.: a rota antes do horário)."); return; }
+    if (!lst) {
+      lst = document.createElement("div");
+      lst.setAttribute("style","position:fixed;inset:0;z-index:2147483646;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif");
+      document.body.appendChild(lst);
+      lst.addEventListener("click", function(e){ if (e.target === lst) lst.style.display = "none"; });
+    }
+    var col = ops.length > 8 ? 3 : ops.length > 4 ? 2 : 1;
+    var h = '<div style="background:#fff;border-radius:18px;padding:20px;width:min(94vw,760px);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.4)">'
+      + '<div style="font:700 26px system-ui;color:#0f172a;margin-bottom:14px;text-align:center">' + rotulo(sel).replace(/</g,"&lt;") + '</div>'
+      + '<div style="overflow:auto;display:grid;grid-template-columns:repeat(' + col + ',1fr);gap:10px">';
+    ops.forEach(function(o, i){
+      var marc = o.value === sel.value;
+      h += '<button type="button" data-i="' + i + '" style="padding:16px 10px;border-radius:12px;border:2px solid ' + (marc ? '#2563eb' : '#cbd5e1')
+        + ';background:' + (marc ? '#2563eb' : '#f8fafc') + ';color:' + (marc ? '#fff' : '#0f172a') + ';font:700 22px system-ui;text-align:center">'
+        + o.text.replace(/</g,"&lt;") + '</button>';
+    });
+    h += '</div><button type="button" data-x="1" style="margin-top:14px;width:100%;padding:14px;border-radius:12px;border:1px solid #cbd5e1;background:#fff;font:600 20px system-ui">Cancelar</button></div>';
+    lst.innerHTML = h; lst.style.display = "flex";
+    Array.prototype.forEach.call(lst.querySelectorAll("button"), function(b){
+      b.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        var i = b.getAttribute("data-i");
+        if (i !== null) {
+          sel.value = ops[+i].value;
+          sel.dispatchEvent(new Event("input", {bubbles:true})); sel.dispatchEvent(new Event("change", {bubbles:true}));
+        }
+        lst.style.display = "none";
+      });
+    });
+  }
+  function prepararListas(){
+    Array.prototype.forEach.call(document.querySelectorAll("select"), function(sel){
+      if (sel.__totem) return;
+      sel.__totem = true;
+      sel.style.fontSize = "1.3em"; sel.style.minHeight = "56px"; sel.style.cursor = "pointer";
+      ["mousedown","touchstart","keydown"].forEach(function(n){
+        sel.addEventListener(n, function(e){
+          if (n === "keydown" && e.key === "Tab") return;
+          e.preventDefault(); e.stopPropagation(); sel.blur(); abrirLista(sel);
+        }, true);
+      });
+    });
+  }
+  document.addEventListener("DOMContentLoaded", prepararListas);
+  setInterval(prepararListas, 1000);
   // o site abre o voucher numa janela nova e recarrega esta. Janela nova nasce sem as proteções do totem
   // (e às vezes imprime antes delas chegarem), então abrimos o voucher NESTA tela; o erro interrompe o recarregar do site.
   var abrirOrig = window.open;
