@@ -75,7 +75,7 @@ info "Nome: $NOME   Rotação da tela: $ROTACAO"
 info "Instalando pacotes (pode levar alguns minutos)…"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-websocket x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
+apt-get install -y -qq python3 python3-websocket poppler-utils x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
@@ -108,7 +108,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.5.0"
+VERSAO = "1.6.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -821,6 +821,18 @@ def executar(c):
         threading.Timer(3, lambda: sh(["systemctl", "reboot"])).start()
     elif acao == "atualizar":
         atualizar("comando da Central")
+    elif acao == "teste_impressao":
+        teste_impressao()
+
+
+def teste_impressao():
+    """Imprime uma etiqueta de teste na impressora padrão (régua de largura + data/hora)."""
+    txt = ("TESTE DA IMPRESSORA DO TOTEM\n%s\n%s\n\n|<------- LARGURA ------->|\n"
+           "123456789012345678901234567\n\nSe as bordas | aparecem\ninteiras, o papel esta ok.\n") % (
+        CFG.get("nome") or socket.gethostname(), time.strftime("%d/%m/%Y %H:%M:%S"))
+    r = subprocess.run(["lp", "-t", "Teste do totem"], input=txt.encode(), stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=30)
+    evento("impressora", detalhe="teste de impressão: " + r.stdout.decode(errors="replace").strip()[:200])
 
 
 BASE_ATUALIZA = "https://gestao-integrada.github.io/totem/"
@@ -993,6 +1005,146 @@ rm -f /run/totem-saida
 /opt/totem/autologin.sh on
 systemctl restart gdm3
 FIM_VOLTAR_SH
+cat > /opt/totem/escpos80.py <<'FIM_ESCPOS80_PY'
+#!/usr/bin/python3
+# Filtro CUPS do totem: PDF -> ESC/POS (impressora térmica de 80 mm, ICOD PT80KM / Custom / compatíveis).
+# - Corta a sobra branca em volta do que o Chrome mandou (margens, folha maior que o papel)
+#   e centraliza o conteúdo nos 72 mm úteis (576 pontos a 203 dpi). Nunca corta nada à direita.
+# - Junta todas as páginas num papel só e corta uma vez no fim.
+# Uso pelo CUPS: totem-escpos job user title copies options [arquivo]   (sem arquivo = lê do stdin)
+# Teste manual:  python3 escpos80.py 1 u t 1 "" voucher.pdf > saida.bin
+import os, re, subprocess, sys, tempfile
+
+LARGURA = 576          # pontos úteis (72 mm a 203 dpi)
+DPI_MAX = 203          # resolução real da cabeça térmica
+LIMIAR = 150           # cinza < LIMIAR vira preto
+FOLGA = 8              # pontos em branco mantidos em cima/embaixo de cada página
+
+
+def log(nivel, msg):
+    sys.stderr.write("%s: totem-escpos: %s\n" % (nivel, msg)); sys.stderr.flush()
+
+
+def pgm(pdf, pagina, dpi, x=None, y=None, w=None, h=None):
+    """Renderiza uma página em tons de cinza; devolve (largura, altura, bytes)."""
+    cmd = ["pdftoppm", "-gray", "-r", "%.3f" % dpi, "-f", str(pagina), "-l", str(pagina), "-singlefile", "-aa", "yes"]
+    if w:
+        cmd += ["-x", str(x), "-y", str(y), "-W", str(w), "-H", str(h)]
+    cmd += [pdf]
+    out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+    m = re.match(rb"P5\s+(?:#.*\s+)*(\d+)\s+(\d+)\s+(\d+)\s", out)
+    if not m:
+        raise RuntimeError("pdftoppm não devolveu PGM")
+    lw, lh = int(m.group(1)), int(m.group(2))
+    return lw, lh, out[m.end():m.end() + lw * lh]
+
+
+def caixa(w, h, px):
+    """Retângulo com tinta (x0, y0, x1, y1) ou None se a página está em branco."""
+    linhas = [i for i in range(h) if min(px[i * w:(i + 1) * w]) < LIMIAR]
+    if not linhas:
+        return None
+    x0, x1 = w, 0
+    for i in linhas:
+        row = px[i * w:(i + 1) * w]
+        e = next(j for j in range(w) if row[j] < LIMIAR)
+        d = w - 1 - next(j for j in range(w) if row[w - 1 - j] < LIMIAR)
+        x0, x1 = min(x0, e), max(x1, d)
+    return x0, linhas[0], x1 + 1, linhas[-1] + 1
+
+
+def paginas(pdf):
+    try:
+        info = subprocess.run(["pdfinfo", pdf], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("latin-1")
+        return int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
+    except Exception:
+        return 1
+
+
+TAB = bytes(1 if v < LIMIAR else 0 for v in range(256))
+
+
+def raster_pagina(pdf, n):
+    """Devolve lista de linhas (bytes de 72 colunas) já centralizadas, ou [] se em branco."""
+    R1 = 72.0
+    w, h, px = pgm(pdf, n, R1)
+    cx = caixa(w, h, px)
+    if not cx:
+        return []
+    x0, y0, x1, y1 = cx
+    larg_pol = (x1 - x0 + 2) / R1                       # largura do conteúdo em polegadas
+    dpi = min(DPI_MAX, LARGURA / larg_pol)              # tamanho real se couber; senão encolhe até caber
+    k = dpi / R1
+    X, Y = max(0, int((x0 - 1) * k)), max(0, int((y0 - 1) * k))
+    W = min(LARGURA, int((x1 - x0 + 2) * k) + 1)
+    H = int((y1 - y0 + 2) * k) + 1
+    w2, h2, px2 = pgm(pdf, n, dpi, X, Y, W, H)
+    # aperta de novo na resolução final (a primeira passada é grosseira)
+    cx2 = caixa(w2, h2, px2) or (0, 0, w2, h2)
+    a, b, c, d = cx2
+    largura = c - a
+    esq = max(0, (LARGURA - largura) // 2)
+    linhas = []
+    for i in range(max(0, b - FOLGA), min(h2, d + FOLGA)):
+        bits = px2[i * w2 + a:i * w2 + c].translate(TAB)
+        row = bytearray(LARGURA // 8)
+        for j, v in enumerate(bits):
+            if v:
+                p = esq + j
+                if p < LARGURA:
+                    row[p >> 3] |= 0x80 >> (p & 7)
+        linhas.append(bytes(row))
+    return linhas
+
+
+def escpos(todas):
+    out = bytearray(b"\x1b@")                           # ESC @ (reinicia)
+    bl = LARGURA // 8
+    for k in range(0, len(todas), 255):                 # blocos de até 255 linhas (GS v 0)
+        bloco = todas[k:k + 255]
+        n = len(bloco)
+        out += b"\x1dv0\x00" + bytes([bl & 255, bl >> 8, n & 255, n >> 8]) + b"".join(bloco)
+    out += b"\x1bd\x04"                                 # avança 4 linhas
+    out += b"\x1dV\x42\x00"                             # GS V 66 0: avança até a guilhotina e corta
+    return bytes(out)
+
+
+def main():
+    a = sys.argv
+    if len(a) < 6:
+        sys.stderr.write("uso: totem-escpos job user title copies options [arquivo]\n"); return 1
+    copias = max(1, int(a[4]) if a[4].isdigit() else 1)
+    tmp = None
+    if len(a) > 6 and a[6]:
+        pdf = a[6]
+    else:
+        fd, tmp = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+        with open(tmp, "wb") as f:
+            f.write(sys.stdin.buffer.read())
+        pdf = tmp
+    try:
+        todas = []
+        for n in range(1, paginas(pdf) + 1):
+            todas += raster_pagina(pdf, n)
+        if not todas:
+            log("INFO", "trabalho em branco, nada impresso"); return 0
+        dados = escpos(todas)
+        for _ in range(copias):
+            sys.stdout.buffer.write(dados)
+        sys.stdout.flush()
+        sys.stderr.write("PAGE: 1 %d\n" % copias)        # conta 1 etiqueta por cópia no page_log do CUPS
+        log("INFO", "%d linhas (%.0f mm)" % (len(todas), len(todas) * 25.4 / DPI_MAX))
+        return 0
+    except Exception as e:
+        log("ERROR", repr(e)); return 1
+    finally:
+        if tmp:
+            os.unlink(tmp)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+FIM_ESCPOS80_PY
 chmod 755 /opt/totem/*.sh /opt/totem/agente.py
 
 # configuração (mantém identidade e senha se já existir)
@@ -1054,6 +1206,9 @@ EOT
 # F12/Ctrl+Shift+I são bloqueados na página) (valem para o Chrome deste computador todo; no modo normal use o Firefox)
 POL='{
   "RemoteDebuggingAllowed": true,
+  "PrintHeaderFooter": false,
+  "PrintPreviewUseSystemDefaultPrinter": true,
+  "DefaultPrinterSelection": "{ \"kind\": \"local\", \"namePattern\": \"TOTEM_80MM\" }",
   "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
   "URLAllowlist": ["chrome://print/*"],
   "IncognitoModeAvailability": 1,
@@ -1089,17 +1244,67 @@ sleep 2
   echo "== filas"; LC_ALL=C lpstat -p -d -v 2>&1
   true
 } > /var/lib/totem/impressora-diag.txt 2>&1 || true
-FILA_EXIST=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://custom|vkp|kpm' | head -1 | sed -E 's/^device for ([^:]+):.*/\1/' || true)
-URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/custom/ {print $2; exit}' || true)
-DRV=$(lpinfo -m 2>/dev/null | grep -i -E 'vkp80|custom' | head -1 | awk '{print $1}' || true)
-if [ -n "$FILA_EXIST" ]; then
-  lpoptions -d "$FILA_EXIST" >/dev/null && ok "Impressora já configurada: $FILA_EXIST (agora é a padrão)"
-elif [ -n "$URI_USB" ] && [ -n "$DRV" ]; then
-  lpadmin -p TOTEM -E -v "$URI_USB" -m "$DRV" && lpoptions -d TOTEM >/dev/null && ok "Impressora criada: TOTEM ($DRV)"
-elif [ -n "$URI_USB" ]; then
-  info "Impressora Custom vista no USB ($URI_USB), mas o driver da Custom não está instalado. Ver /var/lib/totem/impressora-diag.txt"
+# fila TOTEM_80MM: driver próprio (PDF -> ESC/POS) que corta a sobra branca e centraliza nos 72 mm úteis do rolo de 80 mm
+install -m 755 -o root -g root /opt/totem/escpos80.py /usr/lib/cups/filter/totem-escpos
+mkdir -p /usr/share/ppd/totem
+cat > /usr/share/ppd/totem/totem-80mm.ppd <<'EOT'
+*PPD-Adobe: "4.3"
+*FormatVersion: "4.3"
+*FileVersion: "1.6"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*PCFileName: "TOTEM80.PPD"
+*Manufacturer: "Totem"
+*Product: "(Termica 80mm)"
+*ModelName: "Totem Termica 80mm ESC/POS"
+*ShortNickName: "Totem Termica 80mm"
+*NickName: "Totem Termica 80mm ESC/POS"
+*PSVersion: "(3010.000) 0"
+*LanguageLevel: "3"
+*ColorDevice: False
+*DefaultColorSpace: Gray
+*FileSystem: False
+*Throughput: "1"
+*LandscapeOrientation: Plus90
+*TTRasterizer: Type42
+*cupsVersion: 2.4
+*cupsManualCopies: False
+*cupsFilter: "application/pdf 0 totem-escpos"
+*OpenUI *PageSize/Tamanho: PickOne
+*OrderDependency: 10 AnySetup *PageSize
+*DefaultPageSize: X80MMY177MM
+*PageSize X80MMY177MM/Etiqueta 80 x 177 mm: "<</PageSize[226.77 501.73]/ImagingBBox null>>setpagedevice"
+*PageSize X80MMY297MM/Rolo 80 x 297 mm: "<</PageSize[226.77 841.89]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageSize
+*OpenUI *PageRegion: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: X80MMY177MM
+*PageRegion X80MMY177MM/Etiqueta 80 x 177 mm: "<</PageSize[226.77 501.73]/ImagingBBox null>>setpagedevice"
+*PageRegion X80MMY297MM/Rolo 80 x 297 mm: "<</PageSize[226.77 841.89]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageRegion
+*DefaultImageableArea: X80MMY177MM
+*ImageableArea X80MMY177MM/Etiqueta 80 x 177 mm: "0 0 226.77 501.73"
+*ImageableArea X80MMY297MM/Rolo 80 x 297 mm: "0 0 226.77 841.89"
+*DefaultPaperDimension: X80MMY177MM
+*PaperDimension X80MMY177MM/Etiqueta 80 x 177 mm: "226.77 501.73"
+*PaperDimension X80MMY297MM/Rolo 80 x 297 mm: "226.77 841.89"
+*DefaultResolution: 203dpi
+*DefaultFont: Courier
+*Font Courier: Standard "(002.004S)" Standard ROM
+EOT
+# usa a mesma porta USB da fila padrão atual (ICOD_PT80KM no totem01); senão a 1ª impressora USB térmica vista
+URI_USB=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://(icod|custom)|pt80|vkp|kpm' | grep -v '^device for TOTEM_80MM:' | head -1 | sed -E 's/^device for [^:]+: //' || true)
+[ -n "$URI_USB" ] || URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/(icod|custom)/ {print $2; exit}' || true)
+[ -n "$URI_USB" ] || URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && $2 ~ /^usb:\/\// {print $2; exit}' || true)
+if [ -n "$URI_USB" ]; then
+  if lpadmin -p TOTEM_80MM -E -v "$URI_USB" -P /usr/share/ppd/totem/totem-80mm.ppd -D "Totem 80mm (etiqueta centralizada)" -o printer-error-policy=retry-job \
+     && lpadmin -d TOTEM_80MM; then
+    ok "Impressora TOTEM_80MM criada e definida como padrão ($URI_USB)"
+  else
+    info "Não consegui criar a fila TOTEM_80MM. Ver /var/lib/totem/impressora-diag.txt"
+  fi
 else
-  info "Nenhuma impressora Custom vista no USB. Ver /var/lib/totem/impressora-diag.txt"
+  info "Nenhuma impressora USB vista. Ver /var/lib/totem/impressora-diag.txt"
 fi
 echo "---- impressora (mande foto disto) ----"; tail -25 /var/lib/totem/impressora-diag.txt || true; echo "---------------------------------------"
 

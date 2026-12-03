@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.5.0"
+VERSAO = "1.6.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -719,6 +719,18 @@ def executar(c):
         threading.Timer(3, lambda: sh(["systemctl", "reboot"])).start()
     elif acao == "atualizar":
         atualizar("comando da Central")
+    elif acao == "teste_impressao":
+        teste_impressao()
+
+
+def teste_impressao():
+    """Imprime uma etiqueta de teste na impressora padrão (régua de largura + data/hora)."""
+    txt = ("TESTE DA IMPRESSORA DO TOTEM\n%s\n%s\n\n|<------- LARGURA ------->|\n"
+           "123456789012345678901234567\n\nSe as bordas | aparecem\ninteiras, o papel esta ok.\n") % (
+        CFG.get("nome") or socket.gethostname(), time.strftime("%d/%m/%Y %H:%M:%S"))
+    r = subprocess.run(["lp", "-t", "Teste do totem"], input=txt.encode(), stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=30)
+    evento("impressora", detalhe="teste de impressão: " + r.stdout.decode(errors="replace").strip()[:200])
 
 
 BASE_ATUALIZA = "https://gestao-integrada.github.io/totem/"

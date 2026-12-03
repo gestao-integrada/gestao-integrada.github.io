@@ -159,6 +159,7 @@ function caixaImpressora(t,im){
     </div>
     <div class="nota" style="margin-top:8px">Dispositivo: ${esc(f&&f.dispositivo||"—")} · USB: ${esc((im.usb||[]).join(" | ")||"nenhuma impressora USB vista")} · última impressão ${dh(im.ultima_impressao)}${t.cfg.papel_trocado_em?" · rolo trocado "+dh(t.cfg.papel_trocado_em):""}</div>
     <div class="acts" style="margin-top:8px"><button class="btn sm" data-a="papel"${dis}>Troquei o rolo agora</button>
+      <button class="btn sm" data-a="teste_impressao"${dis}>Imprimir teste</button>
       <label class="nota">Etiquetas por rolo <input id="cRolo" type="number" min="1" style="width:90px;border:1px solid var(--line);border-radius:8px;padding:4px 6px" value="${cap||""}"></label>
       <button class="btn sm" data-c="rolo"${dis}>Salvar</button></div>
     <div class="nota" style="margin-top:6px">"Sem papel" só aparece se o driver da impressora informar ao Ubuntu; a estimativa do rolo vale sempre (contagem de impressões).</div>
@@ -247,6 +248,7 @@ function csv(){const ev=filtrados(),t=D.totens.find(x=>x.id===SEL)||{};
 const PERG={sair_quiosque:"Tirar o totem do modo quiosque? Ele vai para a tela de login do Ubuntu (volta sozinho em 10 min se ninguém entrar).",
   reiniciar:"Reiniciar o computador do totem?",
   atualizar:"Baixar e instalar a versão mais nova do programa do totem? A tela do totem reinicia sozinha em uns 3 a 5 minutos.",
+  teste_impressao:"Imprimir uma etiqueta de teste no totem? Sai em até 1 minuto.",
   papel:"Registrar que o rolo de papel foi trocado agora? O contador do rolo volta a zero.",voltar_quiosque:"Voltar ao quiosque? Se alguém estiver usando o modo normal, a sessão será fechada."};
 async function acao(t,a){
   if(PERG[a]&&!confirm(PERG[a]))return;
