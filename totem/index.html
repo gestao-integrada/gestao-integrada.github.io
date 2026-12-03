@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Totens · Gestão Integrada</title>
+<meta name="theme-color" content="#16324f">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e4e8f0;--brand:#2563eb;--ok:#16a34a;--atn:#ea580c;--ruim:#dc2626;--sem:#64748b;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+.hidden{display:none!important}
+.btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-weight:600;font-size:13px}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}.btn.r{color:var(--ruim)}
+.btn.sm{padding:3px 8px;font-size:12px}.btn:disabled{opacity:.5;cursor:default}
+#vLogin{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}
+#vLogin form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;width:100%;max-width:340px;box-shadow:0 4px 16px rgba(15,23,42,.08)}
+#vLogin h1{font-size:19px;margin:0 0 4px}#vLogin p{color:var(--mut);margin:0 0 14px;font-size:13px}
+#vLogin input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:10px}
+.msg{font-size:13px;color:var(--mut);margin-top:8px}.msg.err{color:var(--ruim)}
+header{display:flex;gap:8px;align-items:center;padding:10px 16px;background:#16324f;color:#fff;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;margin-right:auto}header .sub{font-size:12px;opacity:.8}header .btn{color:var(--ink)}
+main{max-width:1200px;margin:0 auto;padding:14px 16px 40px}
+.totens{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:14px}
+.tc{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--sem);border-radius:12px;padding:10px 12px;text-align:left;width:100%}
+.tc.on{outline:2px solid var(--brand)}
+.tc b{font-size:15px}.tc .l{color:var(--mut);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;color:#fff;border-radius:999px;padding:0 8px;font-size:11px;font-weight:700;vertical-align:middle}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.kpi b{display:block;font-size:19px;line-height:1.15}.kpi span{font-size:11.5px;color:var(--mut)}
+.kpi.atn b{color:var(--atn)}.kpi.ruim b{color:var(--ruim)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cfg{display:grid;grid-template-columns:150px 1fr auto;gap:6px 8px;align-items:center}
+.cfg input{border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:100%;min-width:0}
+.cfg label{color:var(--mut);font-size:13px}
+.filtros{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filtros input,.filtros select{border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;color:var(--mut);text-transform:uppercase;background:#f8fafc;position:sticky;top:0}
+td.u{word-break:break-all;max-width:520px}
+.tw{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.nota{font-size:12.5px;color:var(--mut)}
+svg.gr{width:100%;height:110px;display:block}
+@media (max-width:640px){.cfg{grid-template-columns:1fr}.cfg label{margin-top:4px}}
+</style>
+</head>
+<body>
+<div id="vLogin" class="hidden">
+  <form id="fLogin">
+    <h1>Totens</h1>
+    <p>Entre com a mesma senha da Central / BI.</p>
+    <input id="lSenha" type="password" placeholder="Senha" autocomplete="current-password" required>
+    <button class="btn p" style="width:100%">Entrar</button>
+    <div id="lMsg" class="msg"></div>
+  </form>
+</div>
+<div id="vApp" class="hidden">
+  <header>
+    <h1>Totens em modo quiosque <span class="sub" id="atual"></span></h1>
+    <button class="btn sm" id="bAtualizar">Atualizar</button>
+    <button class="btn sm" id="bSair">Sair</button>
+  </header>
+  <main>
+    <div class="totens" id="totens"></div>
+    <div id="det"></div>
+  </main>
+</div>
+<script>
+const SB_URL="https://orhuxmsrdnugpogvtnbg.supabase.co";
+const SB_KEY="sb_publishable_Hu4Ns0jDTesWzDmVseAl_Q_ubCJa5wL";
+const K_SESS="tf_bi", K_CENTRAL="tf_sessao", K_SOL="tf_solicitacoes";
+const ATUALIZA_S=30, OFFLINE_MIN=3;
+const MODO={quiosque:["Quiosque","#16a34a"],normal:["Modo normal","#ea580c"],login:["Tela de login","#ca8a04"],sem_tela:["Sem tela","#64748b"]};
+const TIPO={pagina:"Página aberta",bloqueado:"Bloqueado (fora do site)",pin_errado:"Senha errada",pin_bloqueado:"Senha bloqueada 5 min",
+  saida_quiosque:"Saiu do quiosque",volta_quiosque:"Voltou ao quiosque",comando:"Comando executado",agente_iniciou:"Agente iniciou (ligou/reiniciou)",
+  painel:"Ação pela Central",url_inicial:"Link inicial trocado"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const dh=s=>s?new Date(s).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:"America/Belem"}):"—";
+const minDesde=s=>s?Math.round((Date.now()-new Date(s))/60000):null;
+const idade=m=>m==null?"nunca":m<1?"agora":m<60?m+" min atrás":m<1440?Math.floor(m/60)+" h atrás":Math.floor(m/1440)+" dias atrás";
+const upt=m=>m==null?"—":m<60?m+" min":m<1440?Math.floor(m/60)+" h "+(m%60)+" min":Math.floor(m/1440)+" d "+Math.floor(m%1440/60)+" h";
+let TOKEN=null, D=null, SEL=ls.get("tf_totem_sel"), TIMER=null, HORAS=24, EDITA=false;
+
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const m=(j&&(j.message||j.hint))||t||("Erro "+r.status);if(/sessao/.test(m)){ls.del(K_SESS);mostrarLogin();throw new Error("Sessão expirada, entre de novo.")}throw new Error(m)}
+  return j;
+}
+/* ---------- login (mesma sessão do BI / Central) ---------- */
+async function iniciar(){
+  const cand=[ls.get(K_SESS),ls.get(K_CENTRAL),ls.get(K_SOL)].filter(s=>s&&s.token);
+  for(const s of cand){try{const q=await rpc("bi_sessao",{p_token:s.token});if(q&&!q.erro){entrar(s.token);return}}catch(e){}}
+  mostrarLogin();
+}
+function mostrarLogin(){clearInterval(TIMER);$("vApp").classList.add("hidden");$("vLogin").classList.remove("hidden");$("lSenha").focus()}
+$("fLogin").onsubmit=async e=>{e.preventDefault();$("lMsg").textContent="Entrando…";$("lMsg").className="msg";
+  try{const r=await rpc("bi_entrar",{p_senha:$("lSenha").value});
+    if(r.erro){$("lMsg").textContent=r.erro;$("lMsg").className="msg err";return}
+    ls.set(K_SESS,{token:r.token,nome:r.nome});entrar(r.token);
+  }catch(err){$("lMsg").textContent="Erro: "+err.message;$("lMsg").className="msg err"}};
+$("bSair").onclick=async()=>{try{await rpc("bi_sair",{p_token:TOKEN})}catch(e){}ls.del(K_SESS);location.reload()};
+$("bAtualizar").onclick=()=>carregar();
+function entrar(tk){
+  TOKEN=tk;$("vLogin").classList.add("hidden");$("vApp").classList.remove("hidden");
+  carregar();TIMER=setInterval(()=>{if(!document.hidden)carregar()},ATUALIZA_S*1000);
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TOKEN)carregar()});
+
+async function carregar(){
+  try{D=await rpc("totem_painel",{p_token:TOKEN,p_totem:SEL,p_horas:HORAS})}
+  catch(err){$("atual").textContent="· erro: "+err.message;return}
+  EDITA=!!D.edita;
+  if(!SEL&&D.totens.length){SEL=D.totens[0].id;return carregar()}
+  $("atual").textContent="· atualizado "+dh(D.agora).slice(-8)+" (a cada "+ATUALIZA_S+" s)";
+  desenharLista();desenharDetalhe();
+}
+function situacao(t){
+  const m=minDesde(t.visto_em);
+  if(m==null||m>OFFLINE_MIN)return{txt:"Sem contato",cor:"#dc2626",m};
+  const mo=MODO[(t.ultimo||{}).modo]||["?","#64748b"];return{txt:mo[0],cor:mo[1],m};
+}
+function desenharLista(){
+  if(!D.totens.length){$("totens").innerHTML='<div class="box">Nenhum totem enviou dados ainda. Instale o agente no totem (totem/instalar.sh) e espere 1 minuto.</div>';return}
+  $("totens").innerHTML=D.totens.map(t=>{const s=situacao(t),u=t.ultimo||{};
+    return `<button class="tc${t.id===SEL?" on":""}" data-id="${esc(t.id)}" style="border-left-color:${s.cor}">
+      <b>${esc(t.nome||t.id)}</b> <span class="tag" style="background:${s.cor}">${esc(s.txt)}</span>
+      <div class="l">Visto ${esc(idade(s.m))} · CPU ${u.cpu_pct??"—"}% · ${u.temp_c??"—"} °C</div>
+      <div class="l">${esc(u.url_atual||u.url_inicial||"")}</div></button>`}).join("");
+  $("totens").querySelectorAll(".tc").forEach(b=>b.onclick=()=>{SEL=b.dataset.id;ls.set("tf_totem_sel",SEL);carregar()});
+}
+function kpi(nome,val,cls){return `<div class="kpi ${cls||""}"><b>${val}</b><span>${nome}</span></div>`}
+function grafico(serie){
+  if(!serie||serie.length<2)return '<div class="nota">Gráfico aparece depois de alguns minutos de dados.</div>';
+  const W=1000,H=110,t0=new Date(serie[0].ts).getTime(),t1=new Date(serie[serie.length-1].ts).getTime()||t0+1;
+  const x=t=>((new Date(t).getTime()-t0)/Math.max(1,t1-t0))*W, y=v=>H-4-(Math.min(100,Math.max(0,v))/100)*(H-8);
+  const linha=(k,cor)=>{const p=serie.filter(s=>s[k]!=null).map(s=>x(s.ts).toFixed(1)+","+y(+s[k]).toFixed(1));return p.length?`<polyline fill="none" stroke="${cor}" stroke-width="2" vector-effect="non-scaling-stroke" points="${p.join(" ")}"/>`:""};
+  return `<svg class="gr" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${y(80)}" y2="${y(80)}" stroke="#e4e8f0" stroke-dasharray="6 6"/>${linha("cpu","#2563eb")}${linha("ram","#16a34a")}${linha("temp","#dc2626")}</svg>
+   <div class="nota"><span style="color:#2563eb">■ CPU %</span> · <span style="color:#16a34a">■ RAM %</span> · <span style="color:#dc2626">■ Temperatura °C</span> · linha tracejada = 80 · de ${dh(serie[0].ts)} a ${dh(serie[serie.length-1].ts)}</div>`;
+}
+function desenharDetalhe(){
+  const t=D.totens.find(x=>x.id===SEL);if(!t){$("det").innerHTML="";return}
+  const u=t.ultimo||{},r=u.rede||{},s=situacao(t);
+  const ramPct=u.ram_total_mb?Math.round(100*u.ram_usada_mb/u.ram_total_mb):null, dscPct=u.disco_total_gb?Math.round(100*u.disco_usado_gb/u.disco_total_gb):null;
+  const cmd=t.cmd?`<div class="nota" style="margin-top:6px">⏳ Comando <b>${esc(t.cmd.acao)}</b> pedido por ${esc(t.cmd.por)} às ${dh(t.cmd.em)}, aguardando o totem (até 1 min). <button class="btn sm" data-a="cancelar">Cancelar</button></div>`:
+    t.cmd_ultimo?`<div class="nota" style="margin-top:6px">Último comando: <b>${esc(t.cmd_ultimo.acao)}</b> por ${esc(t.cmd_ultimo.por)}, feito ${dh(t.cmd_ultimo.feito_em)}</div>`:"";
+  const dis=EDITA?"":" disabled title='Sua senha só pode ver'";
+  const tipos=[...new Set(D.eventos.map(e=>e.tipo))];
+  $("det").innerHTML=`
+  <div class="box"><h2>${esc(t.nome||t.id)} <span class="tag" style="background:${s.cor}">${esc(s.txt)}</span> <span class="nota">visto ${esc(idade(s.m))} · ${esc(t.id)}</span></h2>
+    <div class="kpis">
+      ${kpi("CPU agora",(u.cpu_pct??"—")+"%",u.cpu_pct>85?"ruim":u.cpu_pct>60?"atn":"")}
+      ${kpi("RAM "+(u.ram_usada_mb??"—")+" / "+(u.ram_total_mb??"—")+" MB",(ramPct??"—")+"%",ramPct>90?"ruim":ramPct>75?"atn":"")}
+      ${kpi("Disco "+(u.disco_usado_gb??"—")+" / "+(u.disco_total_gb??"—")+" GB",(dscPct??"—")+"%",dscPct>90?"ruim":dscPct>80?"atn":"")}
+      ${kpi("Temperatura",(u.temp_c??"—")+" °C",u.temp_c>85?"ruim":u.temp_c>70?"atn":"")}
+      ${kpi("Ligado há",upt(u.uptime_min))}
+      ${kpi("Rede "+esc(r.tipo==="wifi"?"Wi-Fi "+(r.ssid||""):r.tipo||"—"),r.tipo==="wifi"?(r.sinal_pct??"—")+"% sinal":esc(r.ip||"—"),r.tipo==="sem_rede"?"ruim":r.sinal_pct<40?"atn":"")}
+    </div>
+    <div class="nota" style="margin-top:8px">IP ${esc(r.ip||"—")} · ${esc(r.interface||"")} · ↓${r.rx_mb??"—"} MB ↑${r.tx_mb??"—"} MB desde que ligou · ${esc(u.so||"")} · ${esc(u.cpu_modelo||"")} · navegador ${esc(u.navegador||"fechado")} · agente ${esc(u.versao_agente||"")}</div>
+    <div class="nota">Página agora: ${u.url_atual?`<a href="${esc(u.url_atual)}" target="_blank" rel="noopener">${esc(u.titulo_atual||u.url_atual)}</a>`:"—"}</div>
+  </div>
+  <div class="box"><h2>Uso nas últimas ${HORAS} h</h2>${grafico(D.serie)}</div>
+  <div class="box"><h2>Comandos</h2>
+    <div class="acts">
+      <button class="btn" data-a="recarregar"${dis}>Recarregar página inicial</button>
+      <button class="btn" data-a="voltar_quiosque"${dis}>Voltar ao quiosque</button>
+      <button class="btn" data-a="sair_quiosque"${dis}>Sair do quiosque</button>
+      <button class="btn r" data-a="reiniciar"${dis}>Reiniciar totem</button>
+    </div>${cmd}
+    <div class="nota" style="margin-top:6px">O totem busca comandos a cada 1 min. "Voltar ao quiosque" fecha qualquer sessão aberta no modo normal.</div>
+  </div>
+  <div class="box"><h2>Ajustes</h2>
+    <div class="cfg">
+      <label>Nome</label><input id="cNome" value="${esc(t.nome||"")}"><button class="btn sm" data-c="nome"${dis}>Salvar</button>
+      <label>Link do totem</label><input id="cUrl" value="${esc(t.cfg.url||u.url_inicial||"")}"><button class="btn sm" data-c="url"${dis}>Salvar</button>
+      <label>Outros sites liberados</label><input id="cHosts" placeholder="ex.: login.site.com, *.dominio.com" value="${esc((t.cfg.hosts_extra||[]).join(", "))}"><button class="btn sm" data-c="hosts"${dis}>Salvar</button>
+      <label>Senha de saída</label><input id="cSenha" type="password" inputmode="numeric" placeholder="${t.tem_senha_propria?"senha própria definida":"padrão do sistema"} · só números, 4 a 12"><button class="btn sm" data-c="senha"${dis}>Trocar</button>
+    </div>
+    <div class="nota" style="margin-top:6px">Páginas fora do site do totem (e da lista acima) são bloqueadas e o totem volta para o início. Ajustes chegam ao totem em até 1 min.</div>
+  </div>
+  <div class="box"><h2>O que foi acessado e eventos</h2>
+    <div class="filtros">
+      <select id="fH">${[6,24,72,168,720].map(h=>`<option value="${h}"${h===HORAS?" selected":""}>Últimas ${h<48?h+" h":h/24+" dias"}</option>`).join("")}</select>
+      <select id="fT"><option value="">Todos os tipos</option>${tipos.map(k=>`<option value="${esc(k)}">${esc(TIPO[k]||k)}</option>`).join("")}</select>
+      <input id="fQ" placeholder="Buscar no link ou detalhe">
+      <button class="btn sm" id="bCsv">Baixar Excel (CSV)</button>
+    </div>
+    <div class="tw"><table><thead><tr><th>Quando</th><th>Tipo</th><th>Página / detalhe</th></tr></thead><tbody id="tEv"></tbody></table></div>
+    <div class="nota" id="nEv"></div>
+  </div>`;
+  $("det").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acao(t,b.dataset.a));
+  $("det").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>ajuste(t,b.dataset.c));
+  $("fH").onchange=e=>{HORAS=+e.target.value;carregar()};
+  $("fT").onchange=tabela;$("fQ").oninput=tabela;$("bCsv").onclick=csv;
+  tabela();
+}
+function filtrados(){const tp=$("fT").value,q=$("fQ").value.trim().toLowerCase();
+  return D.eventos.filter(e=>(!tp||e.tipo===tp)&&(!q||(String(e.url||"")+" "+String(e.detalhe||"")).toLowerCase().includes(q)))}
+function tabela(){const ev=filtrados();
+  $("tEv").innerHTML=ev.map(e=>`<tr><td style="white-space:nowrap">${dh(e.ts)}</td><td>${esc(TIPO[e.tipo]||e.tipo)}</td><td class="u">${e.url?esc(e.url)+(e.detalhe?"<br>":""):""}${e.detalhe?`<span class="nota">${esc(e.detalhe)}</span>`:""}</td></tr>`).join("")||'<tr><td colspan="3" class="nota">Nada no período.</td></tr>';
+  $("nEv").textContent=ev.length+" registro(s)"+(D.eventos.length>=1000?" (mostrando os 1000 mais recentes)":"");
+}
+function csv(){const ev=filtrados(),t=D.totens.find(x=>x.id===SEL)||{};
+  const l=[["quando","tipo","pagina","detalhe"]].concat(ev.map(e=>[dh(e.ts),TIPO[e.tipo]||e.tipo,e.url||"",e.detalhe||""]));
+  const txt="﻿"+l.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(";")).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download="totem-"+(t.nome||t.id)+"-eventos.csv";a.click();
+}
+const PERG={sair_quiosque:"Tirar o totem do modo quiosque? Ele vai para a tela de login do Ubuntu (volta sozinho em 10 min se ninguém entrar).",
+  reiniciar:"Reiniciar o computador do totem?",voltar_quiosque:"Voltar ao quiosque? Se alguém estiver usando o modo normal, a sessão será fechada."};
+async function acao(t,a){
+  if(PERG[a]&&!confirm(PERG[a]))return;
+  try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:a,p_valor:null});carregar()}catch(e){alert(e.message)}
+}
+async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function ajuste(t,c){
+  let v;
+  if(c==="nome")v=$("cNome").value.trim();
+  if(c==="url")v=$("cUrl").value.trim();
+  if(c==="hosts")v=$("cHosts").value.trim();
+  if(c==="senha"){const s=$("cSenha").value.trim();if(!/^\d{4,12}$/.test(s)){alert("A senha do totem é só números, de 4 a 12 dígitos (o teclado do totem é numérico).");return}v=await sha256(s)}
+  try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:c,p_valor:v});carregar()}catch(e){alert(e.message)}
+}
+iniciar();
+</script>
+<script src="../central-voltar.js"></script>
+</body>
+</html>
