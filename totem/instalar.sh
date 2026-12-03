@@ -110,7 +110,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, http.server, json, os, re, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.11"
+VERSAO = "1.12"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -890,7 +890,9 @@ class Impressao:
     def voucher(self, v):
         """Conta vouchers por data + destino + horário (Supabase, todos os totens; sem internet: conta local).
         Passou do limite da van -> a página imprime o aviso de VOUCHER EXTRA (só ônibus)."""
-        off_guardar_pessoa(v.get("cpf"), v.get("nome"))   # nome do CPF fica só no totem (para o modo sem internet)
+        off_guardar_pessoa(v.get("cpf"), v.get("nome"))
+        if not str(v.get("codigo") or "").startswith("P"):
+            off_ver_codigo(v.get("codigo"))   # nome do CPF fica só no totem (para o modo sem internet)
         limite = int(CFG.get("limite_van", 18) or 0)
         linhas = [x.strip().lower() for x in CFG.get("linhas_van", []) if x.strip()]
         chave = "|".join(str(v.get(k) or "") for k in ("data", "destino", "horario"))
@@ -1045,6 +1047,18 @@ def off_guardar_pessoa(cpf, nome):
             off_gravar(d)
 
 
+def off_ver_codigo(cod):
+    """Guarda o maior código de voucher da TFleet já visto (o provisório segue a sequência a partir dele)."""
+    cod = str(cod or "").strip()
+    if not cod.isdigit():
+        return
+    with OFF_TRAVA:
+        d = off_ler()
+        if int(cod) > int(d.get("ultimo_codigo") or 0):
+            d["ultimo_codigo"] = int(cod)
+            off_gravar(d)
+
+
 def off_novo_voucher(v):
     campos = ("cpf", "nome", "empresa", "gerencia", "email", "data", "destino", "horario")
     v = {k: str(v.get(k) or "").strip()[:150] for k in campos}
@@ -1060,7 +1074,11 @@ def off_novo_voucher(v):
     with OFF_TRAVA:
         d = off_ler()
         d["seq"] += 1
-        cod = "P%s%04d" % (str(CFG.get("totem_id", "0"))[-4:].upper(), d["seq"])
+        if d.get("ultimo_codigo"):   # segue a sequência da TFleet (último visto + 1); confere no envio
+            d["ultimo_codigo"] = int(d["ultimo_codigo"]) + 1
+            cod = str(d["ultimo_codigo"])
+        else:                        # nenhum código visto ainda neste totem
+            cod = "P%s%04d" % (str(CFG.get("totem_id", "0"))[-4:].upper(), d["seq"])
         d["fila"].append({"local": cod, "v": v, "estado": "pendente", "em": agora_iso()})
         d["fila"] = d["fila"][-1000:]
         d["pessoas"][dig] = v["nome"]
@@ -1098,6 +1116,11 @@ def off_enviar_fila():
             off_gravar(d)
         v = item["v"]
         if j.get("success"):
+            off_ver_codigo(j.get("data"))
+            if str(j.get("data") or "") != item["local"]:
+                evento("voucher_offline_divergente", detalhe="ATENÇÃO: voucher impresso com %s, mas a TFleet registrou %s. O papel impresso NÃO vale; "
+                       "o passageiro precisa do código %s (%s %s %s, %s)" % (item["local"], j.get("data"), j.get("data"),
+                                                                              v["data"], v["destino"], v["horario"], v["nome"]))
             evento("voucher_offline_enviado", detalhe="%s enviado à TFleet -> código %s (%s %s %s)" % (
                 item["local"], j.get("data"), v["data"], v["destino"], v["horario"]))
             try:   # entra na contagem da van de todos os totens com o código real
