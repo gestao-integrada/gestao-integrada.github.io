@@ -79,7 +79,7 @@ const MODO={quiosque:["Quiosque","#16a34a"],normal:["Modo normal","#ea580c"],log
 const TIPO={pagina:"Página aberta",bloqueado:"Bloqueado (fora do site)",pin_errado:"Senha errada",pin_bloqueado:"Senha bloqueada 5 min",
   saida_quiosque:"Saiu do quiosque",volta_quiosque:"Voltou ao quiosque",comando:"Comando executado",agente_iniciou:"Agente iniciou (ligou/reiniciou)",
   painel:"Ação pela Central",url_inicial:"Link inicial trocado",impressora:"Impressora mudou de estado",aba_fechada:"Janela extra fechada",teclado:"Teclado na tela",politica_ajustada:"Trava do navegador ajustada",
-  impressao:"Voucher impresso",impressao_ok:"Passageiro confirmou a etiqueta",impressao_falhou:"Etiqueta não saiu (reimprimiu)",terminal:"Terminal do técnico",atualizando:"Atualizando programa"};
+  impressao:"Voucher impresso",impressao_ok:"Passageiro confirmou a etiqueta",impressao_falhou:"Etiqueta não saiu (reimprimiu)",terminal:"Terminal do técnico",atualizando:"Atualizando programa",voucher:"Voucher (contagem da van)"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},
