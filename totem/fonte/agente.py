@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.8.3"
+VERSAO = "1.8.4"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -109,7 +109,11 @@ def sair_quiosque(motivo):
     open(TRAVA_SAIDA, "w").close()
     autologin(False)
     time.sleep(1)
+    # reinicia a tela de login para ela reler a configuração sem login automático.
+    # Só derrubar a sessão às vezes fazia o GDM entrar de novo no quiosque sozinho.
     sh(["loginctl", "terminate-user", CFG.get("usuario", "quiosque")])
+    time.sleep(2)
+    sh(["systemctl", "restart", "gdm3"], timeout=60)
 
 
 def voltar_quiosque(motivo):
