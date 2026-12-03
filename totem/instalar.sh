@@ -108,7 +108,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.2.0"
+VERSAO = "1.3.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
@@ -548,7 +548,7 @@ def laco_navegador():
             # navegador do quiosque aberto mas sem a porta local (política travou a depuração): tira a trava de DevTools
             if modo_atual() == "quiosque":
                 sem_cdp += 1
-                if sem_cdp == 60 and os.path.exists(POLITICA):
+                if sem_cdp == 20 and os.path.exists(POLITICA):
                     try:
                         pol = json.load(open(POLITICA))
                         if pol.pop("DeveloperToolsAvailability", None) is not None:
@@ -659,6 +659,7 @@ def coletar():
         "url_atual": URL_ATUAL.get("url"),
         "titulo_atual": URL_ATUAL.get("titulo"),
         "url_inicial": CFG.get("url"),
+        "tela": ler("/tmp/xrandr-%s.txt" % CFG.get("usuario", "quiosque"))[:800] or None,
     }
 
 
@@ -767,15 +768,25 @@ echo "== $(date) sessão iniciada"
 . /etc/totem/sessao.conf            # URL, ROTACAO, PORTA (o agente mantém este arquivo)
 
 xset s off; xset s noblank; xset -dpms   # tela nunca apaga
-SAIDA=$(xrandr --query | awk '/ connected/{print $1; exit}')
-if [ -n "$ROTACAO" ] && [ "$ROTACAO" != normal ] && [ -n "$SAIDA" ]; then
-  xrandr --output "$SAIDA" --rotate "$ROTACAO"
-fi
-# toque da tela acompanha a rotação
-for id in $(xinput list | grep -iE 'touch|ilitek|egalax|eeti|goodix|elan|wacom' | grep -i pointer | grep -o 'id=[0-9]*' | cut -d= -f2); do
-  xinput map-to-output "$id" "$SAIDA" || true
+# tela: usa a saída principal (painel interno eDP/LVDS/DSI se existir) e espelha as outras.
+# Sem isso o Xorg junta duas saídas lado a lado e a página fica deslocada/cortada.
+xrandr --query > /tmp/xrandr-$USER.txt 2>&1
+CONECTADAS=$(awk '/ connected/{print $1}' /tmp/xrandr-$USER.txt)
+SAIDA=$(echo "$CONECTADAS" | grep -E '^(eDP|LVDS|DSI)' | head -1)
+[ -n "$SAIDA" ] || SAIDA=$(echo "$CONECTADAS" | head -1)
+echo "saídas: $(echo $CONECTADAS)  usando: $SAIDA"
+xrandr --output "$SAIDA" --auto --primary --pos 0x0 --rotate "${ROTACAO:-normal}"
+for o in $CONECTADAS; do [ "$o" != "$SAIDA" ] && xrandr --output "$o" --auto --same-as "$SAIDA"; done
+sleep 1
+# toque da tela acompanha a saída e a rotação
+for id in $(xinput list | grep -iE 'touch|ilitek|egalax|eeti|goodix|elan|wacom|ft5|silead|hid' | grep -i pointer | grep -o 'id=[0-9]*' | cut -d= -f2); do
+  xinput map-to-output "$id" "$SAIDA" 2>/dev/null || true
 done
-read -r W H < <(xdpyinfo | awk '/dimensions:/{split($2,a,"x"); print a[1], a[2]}')
+# tamanho real da saída escolhida (ex.: 1920x1080+0+0)
+GEO=$(xrandr --query | grep "^$SAIDA connected" | grep -oE '[0-9]+x[0-9]+\+[0-9]+\+[0-9]+' | head -1)
+W=${GEO%%x*}; R=${GEO#*x}; H=${R%%+*}
+[ -n "$W" ] || read -r W H < <(xdpyinfo | awk '/dimensions:/{split($2,a,"x"); print a[1], a[2]}')
+echo "tela: ${W}x${H}"
 command -v unclutter >/dev/null && unclutter -idle 1 -root &
 command -v matchbox-window-manager >/dev/null && matchbox-window-manager -use_titlebar no -use_cursor no &
 
@@ -881,9 +892,9 @@ Type=Application
 Categories=System;
 EOT
 
-# travas do Chrome para teclado físico (valem para o Chrome deste computador todo; no modo normal use o Firefox)
+# travas do Chrome para teclado físico (DevTools NÃO é bloqueado por política: isso desliga a porta local que o agente usa;
+# F12/Ctrl+Shift+I são bloqueados na página) (valem para o Chrome deste computador todo; no modo normal use o Firefox)
 POL='{
-  "DeveloperToolsAvailability": 2,
   "RemoteDebuggingAllowed": true,
   "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
   "URLAllowlist": ["chrome://print/*"],

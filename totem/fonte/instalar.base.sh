@@ -157,9 +157,9 @@ Type=Application
 Categories=System;
 EOT
 
-# travas do Chrome para teclado físico (valem para o Chrome deste computador todo; no modo normal use o Firefox)
+# travas do Chrome para teclado físico (DevTools NÃO é bloqueado por política: isso desliga a porta local que o agente usa;
+# F12/Ctrl+Shift+I são bloqueados na página) (valem para o Chrome deste computador todo; no modo normal use o Firefox)
 POL='{
-  "DeveloperToolsAvailability": 2,
   "RemoteDebuggingAllowed": true,
   "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
   "URLAllowlist": ["chrome://print/*"],

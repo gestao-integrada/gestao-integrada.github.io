@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.2.0"
+VERSAO = "1.3.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
@@ -446,7 +446,7 @@ def laco_navegador():
             # navegador do quiosque aberto mas sem a porta local (política travou a depuração): tira a trava de DevTools
             if modo_atual() == "quiosque":
                 sem_cdp += 1
-                if sem_cdp == 60 and os.path.exists(POLITICA):
+                if sem_cdp == 20 and os.path.exists(POLITICA):
                     try:
                         pol = json.load(open(POLITICA))
                         if pol.pop("DeveloperToolsAvailability", None) is not None:
@@ -557,6 +557,7 @@ def coletar():
         "url_atual": URL_ATUAL.get("url"),
         "titulo_atual": URL_ATUAL.get("titulo"),
         "url_inicial": CFG.get("url"),
+        "tela": ler("/tmp/xrandr-%s.txt" % CFG.get("usuario", "quiosque"))[:800] or None,
     }
 
 

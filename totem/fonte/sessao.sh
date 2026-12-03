@@ -6,15 +6,25 @@ echo "== $(date) sessão iniciada"
 . /etc/totem/sessao.conf            # URL, ROTACAO, PORTA (o agente mantém este arquivo)
 
 xset s off; xset s noblank; xset -dpms   # tela nunca apaga
-SAIDA=$(xrandr --query | awk '/ connected/{print $1; exit}')
-if [ -n "$ROTACAO" ] && [ "$ROTACAO" != normal ] && [ -n "$SAIDA" ]; then
-  xrandr --output "$SAIDA" --rotate "$ROTACAO"
-fi
-# toque da tela acompanha a rotação
-for id in $(xinput list | grep -iE 'touch|ilitek|egalax|eeti|goodix|elan|wacom' | grep -i pointer | grep -o 'id=[0-9]*' | cut -d= -f2); do
-  xinput map-to-output "$id" "$SAIDA" || true
+# tela: usa a saída principal (painel interno eDP/LVDS/DSI se existir) e espelha as outras.
+# Sem isso o Xorg junta duas saídas lado a lado e a página fica deslocada/cortada.
+xrandr --query > /tmp/xrandr-$USER.txt 2>&1
+CONECTADAS=$(awk '/ connected/{print $1}' /tmp/xrandr-$USER.txt)
+SAIDA=$(echo "$CONECTADAS" | grep -E '^(eDP|LVDS|DSI)' | head -1)
+[ -n "$SAIDA" ] || SAIDA=$(echo "$CONECTADAS" | head -1)
+echo "saídas: $(echo $CONECTADAS)  usando: $SAIDA"
+xrandr --output "$SAIDA" --auto --primary --pos 0x0 --rotate "${ROTACAO:-normal}"
+for o in $CONECTADAS; do [ "$o" != "$SAIDA" ] && xrandr --output "$o" --auto --same-as "$SAIDA"; done
+sleep 1
+# toque da tela acompanha a saída e a rotação
+for id in $(xinput list | grep -iE 'touch|ilitek|egalax|eeti|goodix|elan|wacom|ft5|silead|hid' | grep -i pointer | grep -o 'id=[0-9]*' | cut -d= -f2); do
+  xinput map-to-output "$id" "$SAIDA" 2>/dev/null || true
 done
-read -r W H < <(xdpyinfo | awk '/dimensions:/{split($2,a,"x"); print a[1], a[2]}')
+# tamanho real da saída escolhida (ex.: 1920x1080+0+0)
+GEO=$(xrandr --query | grep "^$SAIDA connected" | grep -oE '[0-9]+x[0-9]+\+[0-9]+\+[0-9]+' | head -1)
+W=${GEO%%x*}; R=${GEO#*x}; H=${R%%+*}
+[ -n "$W" ] || read -r W H < <(xdpyinfo | awk '/dimensions:/{split($2,a,"x"); print a[1], a[2]}')
+echo "tela: ${W}x${H}"
 command -v unclutter >/dev/null && unclutter -idle 1 -root &
 command -v matchbox-window-manager >/dev/null && matchbox-window-manager -use_titlebar no -use_cursor no &
 
