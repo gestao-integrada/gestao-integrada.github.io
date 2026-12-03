@@ -6,9 +6,11 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.3.0"
+VERSAO = "1.4.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
+CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
+IMP_ARQ = "/var/lib/totem/impressoes.json"
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
 TRAVA_SAIDA = "/run/totem-saida"   # existe enquanto o quiosque está desligado de propósito
 
@@ -17,6 +19,7 @@ LOCK = threading.Lock()
 EVENTOS = []            # eventos ainda não enviados
 URL_ATUAL = {"url": None, "titulo": None, "ts": None}
 PIN_ERROS = []          # horários das senhas erradas
+BLOQ = []               # horários dos bloqueios (evita loop)
 CPU_ANT = None
 LOGIN_DESDE = None      # desde quando está parado na tela de login
 
@@ -305,6 +308,14 @@ setInterval(montar, 2000);
 """
 
 
+def pagina_usuario(url):
+    """Aba que o usuário vê (site, página em branco, erro ou nova aba). Páginas internas do Chrome ficam de fora."""
+    u = (url or "").lower()
+    return (u.startswith("http://") or u.startswith("https://") or u in ("", "about:blank")
+            or u.startswith("chrome-error:") or u.startswith("chrome://newtab") or u.startswith("chrome://new-tab-page")
+            or u.startswith("file:") or u.startswith("view-source:"))
+
+
 def host_permitido(url):
     try:
         u = urllib.parse.urlsplit(url)
@@ -358,8 +369,13 @@ class Aba(threading.Thread):
                 if metodo == "Page.frameNavigated" and not p.get("frame", {}).get("parentId"):
                     url = p["frame"].get("url", "")
                     if CFG.get("bloquear_outros") and not host_permitido(url):
-                        evento("bloqueado", url, "fora do domínio do totem; voltou para o início")
-                        self.cmd("Page.navigate", {"url": CFG["url"]})
+                        agora = time.time()
+                        BLOQ[:] = [x for x in BLOQ if agora - x < 60] + [agora]
+                        if len(BLOQ) <= 5:
+                            evento("bloqueado", url, "fora do domínio do totem; voltou para o início")
+                            self.cmd("Page.navigate", {"url": CFG["url"]})
+                        elif len(BLOQ) == 6:
+                            evento("bloqueado", url, "muitos bloqueios em 1 min; parei de forçar (libere o site em Ajustes se for do totem)")
                 elif metodo == "Page.loadEventFired":
                     self.cmd("Runtime.evaluate", {"expression": "location.href+'\\n'+document.title", "returnByValue": True})
                 elif metodo == "Page.navigatedWithinDocument":
@@ -426,23 +442,30 @@ def laco_navegador():
             with urllib.request.urlopen(base + "/json/list", timeout=3) as r:
                 alvos = json.load(r)
             sem_cdp = 0
-            paginas = [a for a in alvos if a.get("type") == "page"]
-            # atalho do teclado abriu outra janela/aba: fecha as extras e deixa só a primeira do quiosque
+            # só as abas do usuário: o Chrome também lista páginas internas (chrome://omnibox-popup.top-chrome,
+            # chrome-untrusted://...) como "page"; mexer nelas fechava a janela do quiosque e ela ficava piscando.
+            paginas = [a for a in alvos if a.get("type") == "page" and pagina_usuario(a.get("url", ""))]
+            # atalho do teclado abriu outra aba (Ctrl+T/Ctrl+N): fecha as extras e deixa a primeira do quiosque
             if len(paginas) > 1:
                 ids = [p["id"] for p in paginas]
-                manter = next((i for i in list(ABAS) if i in ids), ids[-1])
+                manter = next((i for i in list(ABAS) if i in ids), None)
+                if manter is None:   # nenhuma vigiada ainda: fica a que está no site do totem
+                    manter = next((p["id"] for p in paginas if host_permitido(p.get("url", "")) and p.get("url", "").startswith("http")), ids[-1])
                 for a in paginas:
                     if a["id"] != manter:
-                        evento("aba_fechada", a.get("url"), "janela extra aberta pelo teclado")
+                        evento("aba_fechada", a.get("url"), "aba extra aberta pelo teclado")
                         try:
                             urllib.request.urlopen(base + "/json/close/" + a["id"], timeout=3).read()
                         except Exception:
                             pass
-            for a in alvos:
-                if a.get("type") == "page" and a["id"] not in ABAS and a.get("webSocketDebuggerUrl"):
+                paginas = [p for p in paginas if p["id"] == manter]
+            for a in paginas:
+                if a["id"] not in ABAS and a.get("webSocketDebuggerUrl"):
                     ABAS[a["id"]] = Aba(a, ABAS)
                     ABAS[a["id"]].start()
-        except Exception:
+        except Exception as e:
+            if sem_cdp in (0, 30):
+                log("navegador:", repr(e))
             # navegador do quiosque aberto mas sem a porta local (política travou a depuração): tira a trava de DevTools
             if modo_atual() == "quiosque":
                 sem_cdp += 1
@@ -530,6 +553,98 @@ def rede():
     return r
 
 
+
+# ---------------------------------------------------------------- impressora (CUPS)
+IMP_ANT = {}
+
+
+def sh_c(cmd):
+    """Roda em inglês para o texto do CUPS não depender do idioma do Ubuntu."""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10,
+                              env=dict(os.environ, LC_ALL="C", LANG="C")).stdout
+    except Exception:
+        return ""
+
+
+def contar_impressoes():
+    """Soma os trabalhos do page_log do CUPS num contador que não zera quando o log gira."""
+    try:
+        st = json.load(open(IMP_ARQ))
+    except Exception:
+        st = {"jobs": 0, "paginas": 0, "vistos": [], "desde": agora_iso(), "por_dia": {}}
+    vistos = set(st.get("vistos", []))
+    for arq in ("/var/log/cups/page_log.1", "/var/log/cups/page_log"):
+        for l in ler(arq).splitlines():
+            c = l.split()
+            # formato padrão: fila usuario job [data hora] total qtd ...
+            if len(c) < 6 or "total" not in c:
+                continue
+            i = c.index("total")
+            chave = c[0] + ":" + c[2]
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            n = int(c[i + 1]) if i + 1 < len(c) and c[i + 1].isdigit() else 1
+            st["jobs"] += 1
+            st["paginas"] += n
+            dia = time.strftime("%Y-%m-%d")
+            st["por_dia"][dia] = st["por_dia"].get(dia, 0) + 1
+            st["ultimo"] = agora_iso()
+    st["vistos"] = sorted(vistos)[-2000:]
+    st["por_dia"] = dict(sorted(st["por_dia"].items())[-40:])
+    try:
+        json.dump(st, open(IMP_ARQ, "w"))
+    except Exception:
+        pass
+    return st
+
+
+def impressora():
+    if not shutil.which("lpstat"):
+        return {"cups": False}
+    r = {"cups": True}
+    d = sh_c(["lpstat", "-d"])
+    r["padrao"] = d.split(":", 1)[1].strip() if ":" in d and "no system default" not in d else None
+    disp = {}
+    for l in sh_c(["lpstat", "-v"]).splitlines():
+        if l.startswith("device for ") and ":" in l:
+            n, u = l[len("device for "):].split(":", 1)
+            disp[n.strip()] = u.strip()
+    filas = []
+    for l in sh_c(["lpstat", "-p"]).splitlines():
+        if not l.startswith("printer "):
+            continue
+        nome = l.split()[1]
+        det = sh_c(["lpstat", "-l", "-p", nome])
+        estado = "parada" if " disabled" in l else "imprimindo" if " now printing" in l else "pronta"
+        alertas = ""
+        for x in det.splitlines():
+            x = x.strip()
+            if x.startswith("Alerts:"):
+                alertas = x[len("Alerts:"):].strip()
+        filas.append({"nome": nome, "estado": estado, "alertas": alertas, "dispositivo": disp.get(nome),
+                      "fila": len([j for j in sh_c(["lpstat", "-o", nome]).splitlines() if j.strip()])})
+    r["filas"] = filas
+    r["usb"] = [l.split(" ", 5)[-1] for l in sh(["lsusb"]).splitlines()
+                if " 0dd4:" in l or "custom" in l.lower() or "printer" in l.lower() or "print" in l.lower()]
+    st = contar_impressoes()
+    r["diag"] = ler("/var/lib/totem/impressora-diag.txt")[:1500] or None
+    r["impressoes_total"] = st["jobs"]
+    r["paginas_total"] = st["paginas"]
+    r["impressoes_hoje"] = st["por_dia"].get(time.strftime("%Y-%m-%d"), 0)
+    r["ultima_impressao"] = st.get("ultimo")
+    r["contando_desde"] = st.get("desde")
+    # avisa mudanças (sem papel, offline, parada…)
+    for f in filas:
+        k = f["nome"]
+        sit = (f["estado"], f["alertas"])
+        if k in IMP_ANT and IMP_ANT[k] != sit:
+            evento("impressora", detalhe="%s: %s%s" % (k, f["estado"], (" · " + f["alertas"]) if f["alertas"] else ""))
+        IMP_ANT[k] = sit
+    return r
+
+
 def coletar():
     mem = {}
     for l in ler("/proc/meminfo").splitlines():
@@ -558,6 +673,8 @@ def coletar():
         "titulo_atual": URL_ATUAL.get("titulo"),
         "url_inicial": CFG.get("url"),
         "tela": ler("/tmp/xrandr-%s.txt" % CFG.get("usuario", "quiosque"))[:800] or None,
+        "sessao_log": "\n".join(ler("/home/%s/sessao-quiosque.log" % CFG.get("usuario", "quiosque")).splitlines()[-15:]) or None,
+        "impressora": impressora(),
     }
 
 
@@ -600,11 +717,17 @@ def executar(c):
         threading.Timer(3, voltar_quiosque, args=("comando da Central",)).start()
     elif acao == "reiniciar":
         threading.Timer(3, lambda: sh(["systemctl", "reboot"])).start()
+    elif acao == "atualizar":
+        # baixa o instalador publicado e roda fora deste serviço (ele reinicia o agente), depois reabre a tela
+        url = CFG.get("atualizar_url", "https://gestao-integrada.github.io/totem/instalar.sh")
+        cmd = ("curl -fsSL %s -o /var/lib/totem/instalar.sh && bash /var/lib/totem/instalar.sh "
+               "> /var/lib/totem/atualizar.log 2>&1 && systemctl restart gdm3") % shlex.quote(url)
+        sh(["systemd-run", "--unit", "totem-atualizar-%d" % int(time.time()), "--collect", "/bin/bash", "-c", cmd])
 
 
 def laco_envio():
     global LOGIN_DESDE
-    cmd_feito = None
+    cmd_feito = ler(CMD_ARQ) or None
     try:
         with open(FILA_ARQ) as f:
             EVENTOS[:0] = json.load(f)
@@ -633,7 +756,15 @@ def laco_envio():
             c = r.get("cmd")
             if c and c.get("id"):
                 cmd_feito = c["id"]
-                executar(c)
+                if c["id"] != ler(CMD_ARQ):
+                    with open(CMD_ARQ, "w") as f:   # grava ANTES: reiniciar/atualizar não podem repetir em loop
+                        f.write(c["id"])
+                    try:   # avisa a Central que pegou o comando antes de executar
+                        rpc("totem_enviar", {"p_id": CFG["totem_id"], "p_chave": CFG["chave"], "p_nome": CFG.get("nome"),
+                                             "p_dados": dados, "p_eventos": [], "p_cmd_feito": c["id"]})
+                    except Exception:
+                        pass
+                    executar(c)
         except Exception as e:
             log("envio falhou:", e)
         try:

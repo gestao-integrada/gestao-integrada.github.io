@@ -108,13 +108,13 @@ end $$;
 grant execute on function public.totem_painel(text, text, int) to anon;
 
 -- ---------------------------------------------------------------- página: comandos e ajustes
--- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | cancelar | url | senha | nome | hosts | teclado
+-- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | atualizar | papel | rolo | cancelar | url | senha | nome | hosts | teclado
 create or replace function public.totem_acao(p_token text, p_totem text, p_acao text, p_valor text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare q jsonb := public._bi_exige(p_token, true); quem text := coalesce(q->>'nome', 'Central'); txt text;
 begin
   if not exists (select 1 from totens where id = p_totem) then raise exception 'Totem não encontrado.'; end if;
-  if p_acao in ('recarregar', 'voltar_quiosque', 'sair_quiosque', 'reiniciar') then
+  if p_acao in ('recarregar', 'voltar_quiosque', 'sair_quiosque', 'reiniciar', 'atualizar') then
     update totens set cmd = jsonb_build_object('id', md5(random()::text || clock_timestamp()::text),
                                                'acao', p_acao, 'por', quem, 'em', now())
     where id = p_totem;
@@ -133,6 +133,15 @@ begin
   elsif p_acao = 'teclado' then   -- teclado na tela: on/off
     update totens set cfg = cfg || jsonb_build_object('teclado', p_valor = 'on') where id = p_totem;
     txt := 'teclado na tela ' || case when p_valor = 'on' then 'ligado' else 'desligado' end;
+  elsif p_acao = 'papel' then   -- "troquei o papel": guarda o contador de impressões atual como ponto zero do rolo
+    update totens set cfg = cfg || jsonb_build_object('papel_base', coalesce((ultimo->'impressora'->>'impressoes_total')::int, 0),
+                                                      'papel_trocado_em', now())
+    where id = p_totem;
+    txt := 'registrou troca do rolo de papel';
+  elsif p_acao = 'rolo' then    -- quantas etiquetas cabem num rolo (para estimar quando acaba)
+    if coalesce(p_valor, '') !~ '^[0-9]{1,6}$' then raise exception 'Informe só o número de etiquetas por rolo.'; end if;
+    update totens set cfg = cfg || jsonb_build_object('etiquetas_por_rolo', p_valor::int) where id = p_totem;
+    txt := 'etiquetas por rolo: ' || p_valor;
   elsif p_acao = 'nome' then
     update totens set nome = left(nullif(trim(p_valor), ''), 80) where id = p_totem;
     txt := 'renomeou para ' || coalesce(p_valor, '');

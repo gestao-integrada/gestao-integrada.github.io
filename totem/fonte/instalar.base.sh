@@ -75,7 +75,7 @@ info "Nome: $NOME   Rotação da tela: $ROTACAO"
 info "Instalando pacotes (pode levar alguns minutos)…"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-websocket x11-xserver-utils x11-utils xinput unclutter curl ca-certificates >/dev/null
+apt-get install -y -qq python3 python3-websocket x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
@@ -183,6 +183,32 @@ for d in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed /etc/ch
   mkdir -p "$d"; echo "$POL" > "$d/totem-quiosque.json"; chmod 644 "$d/totem-quiosque.json"
 done
 ok "Travas do navegador (DevTools, arquivos, configurações, aba anônima) aplicadas"
+
+# impressora: deixa a impressora USB da Custom como padrão (o Chrome do quiosque imprime direto nela)
+info "Procurando a impressora…"
+systemctl enable --now cups >/dev/null 2>&1 || true
+sleep 2
+{
+  set +e
+  echo "== lsusb"; lsusb
+  echo "== lpinfo -v"; lpinfo -v 2>&1 | grep -v -E '^network (http|https|ipp|ipps|lpd|socket|beh)$'
+  echo "== drivers Custom"; lpinfo -m 2>/dev/null | grep -i -E 'custom|vkp|kpm|plus|kube|tg2480' | head -30
+  echo "== filas"; LC_ALL=C lpstat -p -d -v 2>&1
+  true
+} > /var/lib/totem/impressora-diag.txt 2>&1 || true
+FILA_EXIST=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://custom|vkp|kpm' | head -1 | sed -E 's/^device for ([^:]+):.*/\1/' || true)
+URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/custom/ {print $2; exit}' || true)
+DRV=$(lpinfo -m 2>/dev/null | grep -i -E 'vkp80|custom' | head -1 | awk '{print $1}' || true)
+if [ -n "$FILA_EXIST" ]; then
+  lpoptions -d "$FILA_EXIST" >/dev/null && ok "Impressora já configurada: $FILA_EXIST (agora é a padrão)"
+elif [ -n "$URI_USB" ] && [ -n "$DRV" ]; then
+  lpadmin -p TOTEM -E -v "$URI_USB" -m "$DRV" && lpoptions -d TOTEM >/dev/null && ok "Impressora criada: TOTEM ($DRV)"
+elif [ -n "$URI_USB" ]; then
+  info "Impressora Custom vista no USB ($URI_USB), mas o driver da Custom não está instalado. Ver /var/lib/totem/impressora-diag.txt"
+else
+  info "Nenhuma impressora Custom vista no USB. Ver /var/lib/totem/impressora-diag.txt"
+fi
+echo "---- impressora (mande foto disto) ----"; tail -25 /var/lib/totem/impressora-diag.txt || true; echo "---------------------------------------"
 
 # serviços
 cat > /etc/systemd/system/totem-autologin.service <<'EOT'
