@@ -6,6 +6,8 @@ echo "== $(date) sessão iniciada"
 . /etc/totem/sessao.conf            # URL, ROTACAO, PORTA (o agente mantém este arquivo)
 
 xset s off; xset s noblank; xset -dpms   # tela nunca apaga
+# acesso remoto (totem-vnc): diz em qual tela está o quiosque
+printf 'TELA_DISPLAY=%s\nTELA_XAUTH=%s\n' "$DISPLAY" "${XAUTHORITY:-$HOME/.Xauthority}" > /run/user/$(id -u)/totem-tela 2>/dev/null
 # tela: usa a saída principal (painel interno eDP/LVDS/DSI se existir) e espelha as outras.
 # Sem isso o Xorg junta duas saídas lado a lado e a página fica deslocada/cortada.
 xrandr --query > /tmp/xrandr-$USER.txt 2>&1

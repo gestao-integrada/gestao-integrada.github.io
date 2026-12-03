@@ -32,8 +32,9 @@ erro() { echo -e "\e[31m✖ $*\e[0m" >&2; exit 1; }
 # ---------------------------------------------------------------- remover
 if [ "${1:-}" = "--remover" ]; then
   info "Removendo o modo quiosque…"
-  systemctl disable --now totem-agente.service totem-autologin.service 2>/dev/null || true
-  rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service
+  systemctl disable --now totem-agente.service totem-autologin.service totem-vnc.service totem-novnc.service 2>/dev/null || true
+  rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service \
+        /etc/systemd/system/totem-vnc.service /etc/systemd/system/totem-novnc.service
   systemctl daemon-reload
   [ -x /opt/totem/autologin.sh ] && /opt/totem/autologin.sh off
   rm -f /usr/share/xsessions/totem-quiosque.desktop /usr/share/applications/totem-voltar-quiosque.desktop \
@@ -111,6 +112,7 @@ mid = open("/etc/machine-id").read().strip()
 c.setdefault("totem_id", "totem-" + mid[:10])
 c.setdefault("chave", secrets.token_hex(16))
 c.setdefault("pin_sha256", pin)
+c.setdefault("vnc_senha", "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8)))  # acesso remoto (máx. 8 no VNC)
 c.update(url=url, nome=nome, rotacao=rot, supabase_url=sburl, supabase_key=sbkey, usuario=usuario)
 if hosts:
     c["hosts_extra"] = [h.strip() for h in hosts.split(",") if h.strip()]
@@ -262,6 +264,42 @@ else
   info "Nenhuma impressora USB vista. Ver /var/lib/totem/impressora-diag.txt"
 fi
 echo "---- impressora (mande foto disto) ----"; tail -25 /var/lib/totem/impressora-diag.txt || true; echo "---------------------------------------"
+
+# acesso remoto pela Central: x11vnc (só local) + noVNC na porta 6080 (abre no navegador, senha do totem)
+info "Instalando o acesso remoto…"
+if apt-get install -y -qq x11vnc novnc websockify >/dev/null 2>&1; then
+  python3 -c "import json;print(json.load(open('$CFG'))['vnc_senha'])" | x11vnc -storepasswd - /etc/totem/vnc.pass >/dev/null 2>&1 \
+    || x11vnc -storepasswd "$(python3 -c "import json;print(json.load(open('$CFG'))['vnc_senha'])")" /etc/totem/vnc.pass >/dev/null 2>&1
+  chmod 600 /etc/totem/vnc.pass
+  cat > /etc/systemd/system/totem-vnc.service <<'EOT'
+[Unit]
+Description=Totem: tela do quiosque para acesso remoto (x11vnc, só local)
+After=display-manager.service
+[Service]
+ExecStart=/bin/bash /opt/totem/vnc.sh
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOT
+  cat > /etc/systemd/system/totem-novnc.service <<'EOT'
+[Unit]
+Description=Totem: acesso remoto pelo navegador (noVNC, porta 6080)
+After=totem-vnc.service
+[Service]
+ExecStart=/usr/bin/websockify --web /usr/share/novnc 6080 127.0.0.1:5900
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOT
+  systemctl daemon-reload
+  systemctl enable totem-vnc.service totem-novnc.service >/dev/null 2>&1
+  systemctl restart totem-vnc.service totem-novnc.service
+  ok "Acesso remoto: http://$(hostname -I | awk '{print $1}'):6080/vnc.html (senha na Central, só para quem edita)"
+else
+  info "Não consegui instalar x11vnc/novnc (sem internet?). O acesso remoto fica para a próxima atualização."
+fi
 
 # serviços
 cat > /etc/systemd/system/totem-autologin.service <<'EOT'
