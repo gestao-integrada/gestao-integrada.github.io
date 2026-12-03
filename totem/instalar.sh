@@ -76,7 +76,7 @@ info "Nome: $NOME   Rotação da tela: $ROTACAO"
 info "Instalando pacotes (pode levar alguns minutos)…"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-websocket poppler-utils x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
+apt-get install -y -qq python3 python3-websocket poppler-utils xterm x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
@@ -109,7 +109,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.7.1"
+VERSAO = "1.8.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -229,7 +229,7 @@ def voltar_quiosque(motivo):
 SOBREPOSICAO_JS = r"""
 (function(){
 if (window.__totemOK) return; window.__totemOK = true;
-var host, raiz, aberto = false, digitos = "", fechaT;
+var host, raiz, aberto = false, digitos = "", fechaT, modo = "sair";
 function montar(){
   if (host && host.isConnected) return;
   var pai = document.documentElement; if (!pai) return;
@@ -248,7 +248,8 @@ function montar(){
    + 'button.ok{background:#2563eb;color:#fff;border-color:#2563eb}.x{margin-top:10px;width:100%;font-size:16px}'
    + '</style><div class="c"></div><div class="f"><div class="b"><div class="t">Sair do modo totem</div>'
    + '<div class="m">Digite a senha</div><div class="d"></div><div class="g"></div>'
-   + '<button class="x">Cancelar</button></div></div>';
+   + '<button class="x">Cancelar</button></div></div>'
+   + '<div class="f q"><div class="b"><div class="t qt"></div><div class="m qm"></div><div class="qb" style="display:flex;gap:10px;margin-top:12px"></div></div></div>';
   var g = raiz.querySelector(".g");
   ["1","2","3","4","5","6","7","8","9","⌫","0","OK"].forEach(function(k){
     var b = document.createElement("button"); b.textContent = k; if (k==="OK") b.className = "ok";
@@ -275,8 +276,22 @@ function montar(){
 function el(s){ return raiz.querySelector(s); }
 function mostrar(){ el(".d").textContent = digitos.replace(/./g, "●"); }
 function msg(t){ el(".m").textContent = t; }
-function abrir(){ aberto = true; digitos = ""; mostrar(); msg("Digite a senha"); el(".f").style.display = "flex"; tempo(); }
+function abrir(m){ modo = m || "sair"; aberto = true; digitos = ""; mostrar(); msg("Digite a senha");
+  el(".t").textContent = modo === "terminal" ? "Abrir terminal (técnico)" : "Sair do modo totem";
+  el(".f").style.display = "flex"; tempo(); }
 function fechar(){ aberto = false; digitos = ""; el(".f").style.display = "none"; clearTimeout(fechaT); }
+// pergunta da impressão (o agente chama): título, texto e botões; a resposta volta pelo __totemImp
+window.__totemPergunta = function(titulo, texto, botoes){
+  montar(); var q = el(".q"); el(".qt").textContent = titulo || ""; el(".qm").textContent = texto || "";
+  var qb = el(".qb"); qb.innerHTML = "";
+  (botoes || []).forEach(function(b, i){
+    var x = document.createElement("button"); x.textContent = b; x.style.flex = "1"; if (i === 0) x.className = "ok";
+    x.addEventListener("click", function(ev){ ev.stopPropagation(); qb.innerHTML = ""; el(".qm").textContent = "…";
+      try { window.__totemImp(JSON.stringify({r: b})); } catch(e) {} });
+    qb.appendChild(x);
+  });
+  q.style.display = titulo ? "flex" : "none";
+};
 function tempo(){ clearTimeout(fechaT); fechaT = setTimeout(fechar, 30000); }
 function tecla(k){
   tempo();
@@ -284,13 +299,13 @@ function tecla(k){
   else if (k === "OK") {
     if (!digitos) return;
     msg("Verificando…");
-    try { window.__totemSair(JSON.stringify({pin: digitos})); } catch(e) { msg("Agente do totem fora do ar"); }
+    try { window.__totemSair(JSON.stringify({pin: digitos, modo: modo})); } catch(e) { msg("Agente do totem fora do ar"); }
     digitos = "";
   } else if (digitos.length < 12) { digitos += k; }
   mostrar();
 }
-window.__totemAbrir = function(){ montar(); abrir(); };
-window.__totemResp = function(ok, texto){ if (!raiz) return; msg(texto || (ok ? "Saindo do modo totem…" : "Senha errada")); if (ok) setTimeout(fechar, 4000); };
+window.__totemAbrir = function(m){ montar(); abrir(m); };
+window.__totemResp = function(ok, texto){ if (!raiz) return; msg(texto || (ok ? (modo === "terminal" ? "Abrindo o terminal…" : "Saindo do modo totem…") : "Senha errada")); if (ok) setTimeout(fechar, modo === "terminal" ? 1500 : 4000); };
 if (document.documentElement) montar();
 document.addEventListener("DOMContentLoaded", montar);
 setInterval(montar, 2000);
@@ -298,6 +313,12 @@ setInterval(montar, 2000);
 window.addEventListener("keydown", function(e){
   var k = (e.key || "").toLowerCase();
   if (e.ctrlKey && e.shiftKey && k === "f12" && window.__totemAbrir) { e.preventDefault(); e.stopImmediatePropagation(); window.__totemAbrir(); return; }
+  // técnico: apertar M várias vezes seguidas (8 vezes em até 4 s) também abre o terminal (com a senha do totem)
+  if (k === "m" && !e.ctrlKey && !e.altKey && window.__totemAbrir) {
+    var t = Date.now(); window.__totemM = (window.__totemM || []).filter(function(x){ return t - x < 4000; }); window.__totemM.push(t);
+    if (window.__totemM.length >= 8) { window.__totemM = []; e.preventDefault(); window.__totemAbrir("terminal"); return; }
+  }
+  if (e.ctrlKey && e.altKey && k === "t" && window.__totemAbrir) { e.preventDefault(); e.stopImmediatePropagation(); window.__totemAbrir("terminal"); return; }
   var edicao = (e.ctrlKey || e.metaKey) && !e.altKey && ["a","c","v","x","z","y"].indexOf(k) >= 0;
   if (/^f([1-9]|1[0-2])$/.test(k) || e.metaKey || (e.altKey && !edicao) || ((e.ctrlKey || e.metaKey) && !edicao) || k === "contextmenu") {
     e.preventDefault(); e.stopImmediatePropagation();
@@ -459,6 +480,7 @@ class Aba(threading.Thread):
             self.ws = websocket.create_connection(self.alvo["webSocketDebuggerUrl"], suppress_origin=True, timeout=10)
             self.ws.settimeout(None)
             self.cmd("Runtime.addBinding", {"name": "__totemSair"})
+            self.cmd("Runtime.addBinding", {"name": "__totemImp"})
             self.cmd("Page.enable")
             self.cmd("Runtime.enable")
             js = SOBREPOSICAO_JS + (TECLADO_JS if CFG.get("teclado", True) else "")
@@ -486,6 +508,8 @@ class Aba(threading.Thread):
                         ult = p["url"]
                         URL_ATUAL.update(url=ult, ts=agora_iso())
                         evento("pagina", ult)
+                elif metodo == "Runtime.bindingCalled" and p.get("name") == "__totemImp":
+                    threading.Thread(target=IMPRESSAO.resposta, args=(p.get("payload", ""),), daemon=True).start()
                 elif metodo == "Runtime.bindingCalled" and p.get("name") == "__totemSair":
                     threading.Thread(target=self.verificar_pin, args=(p.get("payload", ""),), daemon=True).start()
                 elif "result" in m and isinstance(m["result"].get("result", {}).get("value"), str):
@@ -510,9 +534,10 @@ class Aba(threading.Thread):
 
     def verificar_pin(self, payload):
         try:
-            pin = str(json.loads(payload).get("pin", ""))
+            dados = json.loads(payload)
+            pin, modo = str(dados.get("pin", "")), dados.get("modo") or "sair"
         except Exception:
-            pin = ""
+            pin, modo = "", "sair"
         t = time.time()
         PIN_ERROS[:] = [x for x in PIN_ERROS if t - x < 300]
         if len(PIN_ERROS) >= 5:
@@ -520,6 +545,9 @@ class Aba(threading.Thread):
             return self.responder(False, "Muitas tentativas. Espere 5 minutos.")
         if hashlib.sha256(pin.encode()).hexdigest() == CFG.get("pin_sha256"):
             self.responder(True)
+            if modo == "terminal":
+                abrir_terminal()
+                return
             time.sleep(1.5)
             sair_quiosque("senha digitada no totem")
         else:
@@ -530,8 +558,150 @@ class Aba(threading.Thread):
     def navegar(self, url):
         self.cmd("Page.navigate", {"url": url})
 
+    def js(self, expr):
+        try:
+            self.cmd("Runtime.evaluate", {"expression": expr})
+        except Exception:
+            pass
+
+
+def tela_quiosque():
+    """(DISPLAY, XAUTHORITY) da sessão do quiosque, gravados pelo sessao.sh."""
+    d = {}
+    for l in ler("/run/user/%s/totem-tela" % uid_quiosque()).splitlines():
+        if "=" in l:
+            k, v = l.split("=", 1)
+            d[k] = v.strip()
+    return d.get("TELA_DISPLAY"), d.get("TELA_XAUTH")
+
+
+def usuario_admin():
+    import pwd
+    if CFG.get("admin"):
+        return CFG["admin"]
+    for u in sorted(pwd.getpwall(), key=lambda x: x.pw_uid):
+        if 1000 <= u.pw_uid < 60000 and u.pw_name != CFG.get("usuario", "quiosque") and not u.pw_shell.endswith(("nologin", "false")):
+            return u.pw_name
+    return "root"
+
+
+def abrir_terminal():
+    """Ctrl+Alt+T + senha do totem: abre um terminal por cima do quiosque que pede a senha do usuário técnico."""
+    disp, xa = tela_quiosque()
+    if not disp:
+        return evento("terminal", detalhe="não achei a tela do quiosque")
+    adm = usuario_admin()
+    evento("terminal", detalhe="terminal aberto no totem (usuário %s)" % adm)
+    cmd = ["runuser", "-u", CFG.get("usuario", "quiosque"), "--", "env", "DISPLAY=" + disp, "XAUTHORITY=" + (xa or ""),
+           "xterm", "-fa", "Monospace", "-fs", "14", "-bg", "black", "-fg", "white", "-title", "Terminal do técnico",
+           "-e", "bash", "-c", "echo 'Terminal do técnico. Digite a senha do usuário %s.'; echo 'Para voltar ao totem: exit'; su - %s"
+           % (adm, shlex.quote(adm))]
+    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+class Impressao:
+    """Depois de cada impressão pergunta na tela se a etiqueta saiu.
+    Sim -> volta ao início (novo voucher). Não -> imprime de novo. Não outra vez -> avisa problema na bobina e alerta a Central."""
+
+    def __init__(self):
+        self.ultimo = None        # maior número de trabalho do CUPS já visto
+        self.job = None           # trabalho que está sendo perguntado
+        self.tentativa = 0
+        self.ignorar = set()      # trabalhos do próprio agente (teste, reimpressão)
+        self.prazo = None
+        self.trava = threading.Lock()
+
+    def aba(self):
+        return ABAS.get(PRINCIPAL["id"]) or next(iter(ABAS.values()), None)
+
+    def perguntar(self, titulo, texto, botoes, prazo=60):
+        a = self.aba()
+        if a:
+            a.js("window.__totemPergunta&&window.__totemPergunta(%s,%s,%s)" % (json.dumps(titulo), json.dumps(texto), json.dumps(botoes)))
+        self.prazo = time.time() + prazo if prazo else None
+
+    def fechar(self, inicio=True):
+        a = self.aba()
+        if a:
+            a.js("window.__totemPergunta&&window.__totemPergunta('')")
+            if inicio:
+                a.navegar(CFG["url"])
+        self.job, self.tentativa, self.prazo = None, 0, None
+
+    def trabalhos(self):
+        r = sh_c(["lpstat", "-W", "all", "-o"])
+        nums = []
+        for l in r.splitlines():
+            m = l.split()[0] if l.split() else ""
+            if "-" in m and m.rsplit("-", 1)[1].isdigit():
+                nums.append((int(m.rsplit("-", 1)[1]), m))
+        return nums
+
+    def novo_trabalho(self, nome):
+        with self.trava:
+            if self.job:
+                return
+            self.job, self.tentativa = nome, 1
+            evento("impressao", detalhe="voucher enviado para a impressora (%s)" % nome)
+            self.perguntar("Sua etiqueta saiu?", "Confira se o voucher foi impresso.", ["Sim, saiu", "Não saiu"])
+
+    def resposta(self, payload):
+        try:
+            r = json.loads(payload).get("r", "")
+        except Exception:
+            r = ""
+        with self.trava:
+            if not self.job:
+                return self.fechar(False)
+            if r.startswith("Sim"):
+                evento("impressao_ok", detalhe="passageiro confirmou (tentativa %d)" % self.tentativa)
+                return self.fechar(True)
+            if r.startswith("Voltar") or r.startswith("OK"):
+                return self.fechar(True)
+            if self.tentativa == 1:
+                self.tentativa = 2
+                evento("impressao_falhou", detalhe="1ª tentativa não saiu; imprimindo de novo (%s)" % self.job)
+                self.perguntar("Imprimindo de novo…", "Aguarde alguns segundos.", [], prazo=None)
+                ok = sh_c(["bash", "-c", "lp -i %s -H restart 2>&1; echo rc=$?" % shlex.quote(self.job)]).strip().endswith("rc=0")
+                if not ok:   # trabalho sem arquivo guardado: pede para a página imprimir de novo
+                    a = self.aba()
+                    if a:
+                        a.js("setTimeout(function(){window.print()},300)")
+                time.sleep(6)
+                self.perguntar("E agora, saiu?", "Confira se o voucher foi impresso.", ["Sim, saiu", "Não saiu"])
+            else:
+                evento("impressora", detalhe="FALHA: passageiro informou que a etiqueta não saiu 2 vezes (%s). Verificar papel/bobina." % self.job)
+                self.perguntar("Problema na impressora", "Não conseguimos imprimir. Pode ser falta de papel na bobina. "
+                               "Procure o responsável pelo totem. Seu voucher já foi gerado.", ["OK"], prazo=20)
+
+    def laco(self):
+        while True:
+            try:
+                t = self.trabalhos()
+                if t:
+                    maior = max(t)
+                    if self.ultimo is None:
+                        self.ultimo = maior[0]
+                    else:
+                        for n, nome in sorted(t):
+                            if n > self.ultimo:
+                                self.ultimo = n
+                                if nome not in self.ignorar and modo_atual() == "quiosque":
+                                    self.novo_trabalho(nome)
+                if self.prazo and time.time() > self.prazo:   # ninguém respondeu: volta ao início
+                    with self.trava:
+                        self.fechar(True)
+            except Exception as e:
+                log("impressão:", e)
+            time.sleep(2)
+
+
+IMPRESSAO = Impressao()
+
 
 ABAS = {}
+EXTRAS = {}              # id da aba extra -> quando apareceu
+PRINCIPAL = {"id": None}  # aba do quiosque (onde aparecem as perguntas)
 
 
 POLITICA = "/etc/opt/chrome/policies/managed/totem-quiosque.json"
@@ -549,19 +719,30 @@ def laco_navegador():
             # chrome-untrusted://...) como "page"; mexer nelas fechava a janela do quiosque e ela ficava piscando.
             paginas = [a for a in alvos if a.get("type") == "page" and pagina_usuario(a.get("url", ""))]
             # atalho do teclado abriu outra aba (Ctrl+T/Ctrl+N): fecha as extras e deixa a primeira do quiosque
+            agora = time.time()
             if len(paginas) > 1:
                 ids = [p["id"] for p in paginas]
                 manter = next((i for i in list(ABAS) if i in ids), None)
                 if manter is None:   # nenhuma vigiada ainda: fica a que está no site do totem
                     manter = next((p["id"] for p in paginas if host_permitido(p.get("url", "")) and p.get("url", "").startswith("http")), ids[-1])
+                PRINCIPAL["id"] = manter
+                fica = []
                 for a in paginas:
-                    if a["id"] != manter:
-                        evento("aba_fechada", a.get("url"), "aba extra aberta pelo teclado")
-                        try:
-                            urllib.request.urlopen(base + "/json/close/" + a["id"], timeout=3).read()
-                        except Exception:
-                            pass
-                paginas = [p for p in paginas if p["id"] == manter]
+                    if a["id"] == manter:
+                        fica.append(a); continue
+                    visto = EXTRAS.setdefault(a["id"], agora)
+                    # janela aberta pelo próprio site (voucher para imprimir): deixa viver até 2 min
+                    if host_permitido(a.get("url", "")) and agora - visto < 120:
+                        fica.append(a); continue
+                    evento("aba_fechada", a.get("url"), "aba extra (fora do site ou aberta há mais de 2 min)")
+                    EXTRAS.pop(a["id"], None)
+                    try:
+                        urllib.request.urlopen(base + "/json/close/" + a["id"], timeout=3).read()
+                    except Exception:
+                        pass
+                paginas = fica
+            elif paginas:
+                PRINCIPAL["id"] = paginas[0]["id"]
             for a in paginas:
                 if a["id"] not in ABAS and a.get("webSocketDebuggerUrl"):
                     ABAS[a["id"]] = Aba(a, ABAS)
@@ -854,7 +1035,11 @@ def teste_impressao():
         CFG.get("nome") or socket.gethostname(), time.strftime("%d/%m/%Y %H:%M:%S"))
     r = subprocess.run(["lp", "-t", "Teste do totem"], input=txt.encode(), stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=30)
-    evento("impressora", detalhe="teste de impressão: " + r.stdout.decode(errors="replace").strip()[:200])
+    saida = r.stdout.decode(errors="replace").strip()
+    for w in saida.split():
+        if "-" in w and w.rsplit("-", 1)[1].isdigit():
+            IMPRESSAO.ignorar.add(w)
+    evento("impressora", detalhe="teste de impressão: " + saida[:200])
 
 
 BASE_ATUALIZA = "https://gestao-integrada.github.io/totem/"
@@ -865,7 +1050,7 @@ def atualizar(motivo):
     url = CFG.get("atualizar_url", BASE_ATUALIZA + "instalar.sh")
     evento("atualizando", detalhe=motivo)
     cmd = ("curl -fsSL %s -o /var/lib/totem/instalar.sh && bash /var/lib/totem/instalar.sh "
-           "> /var/lib/totem/atualizar.log 2>&1 && systemctl restart gdm3") % shlex.quote(url)
+           "> /var/lib/totem/atualizar.log 2>&1 && { [ -e /run/totem-saida ] || systemctl restart gdm3; }") % shlex.quote(url)
     sh(["systemd-run", "--unit", "totem-atualizar-%d" % int(time.time()), "--collect", "/bin/bash", "-c", cmd])
 
 
@@ -877,13 +1062,15 @@ def laco_atualizacao():
             with urllib.request.urlopen(BASE_ATUALIZA + "versao.txt?t=%d" % int(time.time()), timeout=20) as r:
                 nova = r.read().decode().strip()
             ult = float(ler("/var/lib/totem/ultima_atualizacao", "0") or 0)
-            if nova and nova != VERSAO and len(nova) < 20 and time.time() - ult > 7200:
+            if os.path.exists(TRAVA_SAIDA):
+                pass   # técnico no modo normal: não atualiza agora (a atualização reabriria o quiosque)
+            elif nova and nova != VERSAO and len(nova) < 20 and time.time() - ult > 7200:
                 with open("/var/lib/totem/ultima_atualizacao", "w") as f:
                     f.write(str(time.time()))
                 atualizar("versão nova publicada: %s (esta é %s)" % (nova, VERSAO))
         except Exception as e:
             log("checar atualização:", e)
-        time.sleep(6 * 3600)
+        time.sleep(600 if os.path.exists(TRAVA_SAIDA) else 6 * 3600)
 
 
 def laco_envio():
@@ -943,6 +1130,8 @@ def main():
     os.makedirs(os.path.dirname(FILA_ARQ), exist_ok=True)
     evento("agente_iniciou", detalhe="versão %s" % VERSAO)
     threading.Thread(target=laco_navegador, daemon=True).start()
+    if CFG.get("perguntar_impressao", True):
+        threading.Thread(target=IMPRESSAO.laco, daemon=True).start()
     if CFG.get("auto_atualizar", True):
         threading.Thread(target=laco_atualizacao, daemon=True).start()
     laco_envio()
@@ -1255,7 +1444,7 @@ POL='{
   "PrintPreviewUseSystemDefaultPrinter": true,
   "DefaultPrinterSelection": "{ \"kind\": \"local\", \"namePattern\": \"TOTEM_80MM\" }",
   "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
-  "URLAllowlist": ["chrome://print/*"],
+  "URLAllowlist": ["chrome://print/*", "chrome-untrusted://print/*", "chrome://pdf-viewer/*", "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/*"],
   "IncognitoModeAvailability": 1,
   "BrowserGuestModeEnabled": false,
   "BrowserAddPersonEnabled": false,
@@ -1337,6 +1526,8 @@ cat > /usr/share/ppd/totem/totem-80mm.ppd <<'EOT'
 *DefaultFont: Courier
 *Font Courier: Standard "(002.004S)" Standard ROM
 EOT
+# guarda o arquivo de cada impressão por 1 h (o totem reimprime quando o passageiro diz que não saiu)
+cupsctl PreserveJobFiles=3600 >/dev/null 2>&1 || true
 # usa a mesma porta USB da fila padrão atual (ICOD_PT80KM no totem01); senão a 1ª impressora USB térmica vista
 URI_USB=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://(icod|custom)|pt80|vkp|kpm' | grep -v '^device for TOTEM_80MM:' | head -1 | sed -E 's/^device for [^:]+: //' || true)
 [ -n "$URI_USB" ] || URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/(icod|custom)/ {print $2; exit}' || true)
@@ -1415,7 +1606,8 @@ EOT
 systemctl daemon-reload
 systemctl enable totem-autologin.service totem-agente.service >/dev/null 2>&1
 systemctl restart totem-agente.service
-/opt/totem/autologin.sh on
+# se alguém saiu do quiosque com a senha (técnico usando o modo normal), não puxa de volta
+[ -e /run/totem-saida ] || /opt/totem/autologin.sh on
 # totem não dorme nem suspende
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
 ok "Serviços ligados"
