@@ -163,7 +163,7 @@ function caixaImpressora(t,im){
       ${kpi("Situação",f?esc(f.estado)+(al?" · "+esc(al):""):"—",ruim?"ruim":al?"atn":"")}
       ${kpi("Impressões hoje",im.impressoes_hoje??"—")}
       ${kpi("Impressões no rolo atual",usados+(cap?" de "+cap:""),pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
-      ${kpi("Rolo restante",pct==null?"defina o rolo":pct+"%",pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
+      ${kpi("Faltam no rolo",pct==null?"defina o rolo":resta+" etiquetas ("+pct+"%)",pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
       ${kpi("Total desde a instalação",(im.impressoes_total??0)+" ("+(im.paginas_total??0)+" pág.)")}
     </div>
     <div class="nota" style="margin-top:8px">Dispositivo: ${esc(f&&f.dispositivo||"—")} · USB: ${esc((im.usb||[]).join(" | ")||"nenhuma impressora USB vista")} · última impressão ${dh(im.ultima_impressao)}${t.cfg.papel_trocado_em?" · rolo trocado "+dh(t.cfg.papel_trocado_em):""}</div>

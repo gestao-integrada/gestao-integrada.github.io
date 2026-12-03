@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.9.2"
+VERSAO = "1.9.3"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -970,7 +970,27 @@ def contar_impressoes():
             dia = time.strftime("%Y-%m-%d")
             st["por_dia"][dia] = st["por_dia"].get(dia, 0) + 1
             st["ultimo"] = agora_iso()
-    st["vistos"] = sorted(vistos)[-2000:]
+    # trabalhos concluídos que o CUPS guarda no histórico (o page_log nem sempre tem a linha "total")
+    for l in sh_c(["lpstat", "-W", "completed", "-o"]).splitlines():
+        m = l.split()[0] if l.split() else ""
+        if "-" not in m or not m.rsplit("-", 1)[1].isdigit():
+            continue
+        fila, num = m.rsplit("-", 1)
+        chave = fila + ":" + num
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        if not st.get("hist_ok"):   # 1ª vez: o que já estava no histórico entra no total, mas não no "hoje"
+            st["jobs"] += 1
+            st["paginas"] += 1
+            continue
+        st["jobs"] += 1
+        st["paginas"] += 1
+        dia = time.strftime("%Y-%m-%d")
+        st["por_dia"][dia] = st["por_dia"].get(dia, 0) + 1
+        st["ultimo"] = agora_iso()
+    st["hist_ok"] = True
+    st["vistos"] = sorted(vistos, key=lambda k: int(k.rsplit(":", 1)[1]) if k.rsplit(":", 1)[-1].isdigit() else 0)[-2000:]
     st["por_dia"] = dict(sorted(st["por_dia"].items())[-40:])
     try:
         json.dump(st, open(IMP_ARQ, "w"))
