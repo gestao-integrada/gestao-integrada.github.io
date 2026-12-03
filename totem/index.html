@@ -78,7 +78,7 @@ const ATUALIZA_S=30, OFFLINE_MIN=3;
 const MODO={quiosque:["Quiosque","#16a34a"],normal:["Modo normal","#ea580c"],login:["Tela de login","#ca8a04"],sem_tela:["Sem tela","#64748b"]};
 const TIPO={pagina:"Página aberta",bloqueado:"Bloqueado (fora do site)",pin_errado:"Senha errada",pin_bloqueado:"Senha bloqueada 5 min",
   saida_quiosque:"Saiu do quiosque",volta_quiosque:"Voltou ao quiosque",comando:"Comando executado",agente_iniciou:"Agente iniciou (ligou/reiniciou)",
-  painel:"Ação pela Central",url_inicial:"Link inicial trocado"};
+  painel:"Ação pela Central",url_inicial:"Link inicial trocado",aba_fechada:"Janela extra fechada",teclado:"Teclado na tela",politica_ajustada:"Trava do navegador ajustada"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},
@@ -182,6 +182,7 @@ function desenharDetalhe(){
       <label>Nome</label><input id="cNome" value="${esc(t.nome||"")}"><button class="btn sm" data-c="nome"${dis}>Salvar</button>
       <label>Link do totem</label><input id="cUrl" value="${esc(t.cfg.url||u.url_inicial||"")}"><button class="btn sm" data-c="url"${dis}>Salvar</button>
       <label>Outros sites liberados</label><input id="cHosts" placeholder="ex.: login.site.com, *.dominio.com" value="${esc((t.cfg.hosts_extra||[]).join(", "))}"><button class="btn sm" data-c="hosts"${dis}>Salvar</button>
+      <label>Teclado na tela</label><label style="color:var(--ink)"><input type="checkbox" id="cTec"${t.cfg.teclado===false?"":" checked"}${dis}> aparece ao tocar num campo (CPF, nome, e-mail)</label><span></span>
       <label>Senha de saída</label><input id="cSenha" type="password" inputmode="numeric" placeholder="${t.tem_senha_propria?"senha própria definida":"padrão do sistema"} · só números, 4 a 12"><button class="btn sm" data-c="senha"${dis}>Trocar</button>
     </div>
     <div class="nota" style="margin-top:6px">Páginas fora do site do totem (e da lista acima) são bloqueadas e o totem volta para o início. Ajustes chegam ao totem em até 1 min.</div>
@@ -198,6 +199,7 @@ function desenharDetalhe(){
   </div>`;
   $("det").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acao(t,b.dataset.a));
   $("det").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>ajuste(t,b.dataset.c));
+  $("cTec").onchange=async e=>{try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:"teclado",p_valor:e.target.checked?"on":"off"});carregar()}catch(err){alert(err.message)}};
   $("fH").onchange=e=>{HORAS=+e.target.value;carregar()};
   $("fT").onchange=tabela;$("fQ").oninput=tabela;$("bCsv").onclick=csv;
   tabela();

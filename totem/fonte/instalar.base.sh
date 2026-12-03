@@ -37,7 +37,9 @@ if [ "${1:-}" = "--remover" ]; then
   systemctl daemon-reload
   [ -x /opt/totem/autologin.sh ] && /opt/totem/autologin.sh off
   rm -f /usr/share/xsessions/totem-quiosque.desktop /usr/share/applications/totem-voltar-quiosque.desktop \
-        /etc/X11/xorg.conf.d/90-totem-quiosque.conf /var/lib/AccountsService/users/$USUARIO
+        /etc/X11/xorg.conf.d/90-totem-quiosque.conf /var/lib/AccountsService/users/$USUARIO \
+        /etc/opt/chrome/policies/managed/totem-quiosque.json /etc/chromium/policies/managed/totem-quiosque.json \
+        /etc/chromium-browser/policies/managed/totem-quiosque.json
   systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true
   rm -rf /opt/totem
   ok "Pronto. O usuário '$USUARIO' e /etc/totem foram mantidos (apague com: sudo deluser --remove-home $USUARIO; sudo rm -rf /etc/totem)."
@@ -155,6 +157,33 @@ Type=Application
 Categories=System;
 EOT
 
+# travas do Chrome para teclado físico (valem para o Chrome deste computador todo; no modo normal use o Firefox)
+POL='{
+  "DeveloperToolsAvailability": 2,
+  "RemoteDebuggingAllowed": true,
+  "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
+  "URLAllowlist": ["chrome://print/*"],
+  "IncognitoModeAvailability": 1,
+  "BrowserGuestModeEnabled": false,
+  "BrowserAddPersonEnabled": false,
+  "AllowFileSelectionDialogs": false,
+  "DownloadRestrictions": 3,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "TranslateEnabled": false,
+  "TaskManagerEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "CommandLineFlagSecurityWarningsEnabled": false
+}'
+for d in /etc/opt/chrome/policies/managed /etc/chromium/policies/managed /etc/chromium-browser/policies/managed; do
+  mkdir -p "$d"; echo "$POL" > "$d/totem-quiosque.json"; chmod 644 "$d/totem-quiosque.json"
+done
+ok "Travas do navegador (DevTools, arquivos, configurações, aba anônima) aplicadas"
+
 # serviços
 cat > /etc/systemd/system/totem-autologin.service <<'EOT'
 [Unit]
@@ -189,5 +218,6 @@ ok "Serviços ligados"
 echo
 ok "INSTALADO. Reinicie para entrar no modo quiosque:  sudo reboot"
 echo "   Sair do quiosque: 5 toques rápidos no canto SUPERIOR ESQUERDO da tela -> senha."
+echo "   No modo normal use o Firefox: o Chrome deste computador fica travado (sem DevTools/configurações)."
 echo "   Voltar ao quiosque: reiniciar, ou no modo normal abrir o app 'Voltar ao modo quiosque'."
 echo "   Desfazer tudo: sudo bash $0 --remover"
