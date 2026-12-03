@@ -32,9 +32,9 @@ erro() { echo -e "\e[31m✖ $*\e[0m" >&2; exit 1; }
 # ---------------------------------------------------------------- remover
 if [ "${1:-}" = "--remover" ]; then
   info "Removendo o modo quiosque…"
-  systemctl disable --now totem-agente.service totem-autologin.service totem-vnc.service totem-novnc.service 2>/dev/null || true
+  systemctl disable --now totem-agente.service totem-autologin.service totem-vnc.service totem-novnc.service totem-tunel.service 2>/dev/null || true
   rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service \
-        /etc/systemd/system/totem-vnc.service /etc/systemd/system/totem-novnc.service
+        /etc/systemd/system/totem-vnc.service /etc/systemd/system/totem-novnc.service /etc/systemd/system/totem-tunel.service
   systemctl daemon-reload
   [ -x /opt/totem/autologin.sh ] && /opt/totem/autologin.sh off
   rm -f /usr/share/xsessions/totem-quiosque.desktop /usr/share/applications/totem-voltar-quiosque.desktop \
@@ -110,7 +110,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, http.server, json, os, re, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.13"
+VERSAO = "1.14"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -1817,7 +1817,51 @@ def acesso_remoto(ip):
         r["url"] = "http://%s:6080/vnc.html?autoconnect=1&resize=scale&reconnect=1" % ip
     if CFG.get("vnc_senha"):
         r["senha"] = CFG["vnc_senha"]
+    r["internet"] = tunel_estado()
     return r
+
+
+TUNEL = {"ate": 0}
+
+
+def tunel_estado():
+    """Túnel Cloudflare (acesso de qualquer rede): ligado?, link https e até quando."""
+    if not shutil.which("cloudflared"):
+        return {"instalado": False}
+    ativo = subprocess.run(["systemctl", "is-active", "--quiet", "totem-tunel.service"]).returncode == 0
+    r = {"instalado": True, "ativo": ativo}
+    if ativo:
+        log = subprocess.run(["journalctl", "-u", "totem-tunel.service", "-n", "200", "--no-pager", "-o", "cat"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode(errors="replace")
+        achou = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", log)
+        if achou:
+            r["url"] = achou[-1] + "/vnc.html?autoconnect=1&resize=scale&reconnect=1"
+        if TUNEL["ate"]:
+            r["ate"] = time.strftime("%H:%M", time.localtime(TUNEL["ate"]))
+    return r
+
+
+def tunel(ligar, motivo):
+    if ligar:
+        TUNEL["ate"] = time.time() + 2 * 3600
+        sh(["systemctl", "restart", "totem-tunel.service"])
+        evento("comando", detalhe="acesso pela internet LIGADO por 2 h (" + motivo + ")")
+    else:
+        TUNEL["ate"] = 0
+        sh(["systemctl", "stop", "totem-tunel.service"])
+        evento("comando", detalhe="acesso pela internet desligado (" + motivo + ")")
+
+
+def laco_tunel():
+    """Desliga o túnel quando passam as 2 h (ou se o agente reiniciou com ele ligado)."""
+    while True:
+        try:
+            ativo = subprocess.run(["systemctl", "is-active", "--quiet", "totem-tunel.service"]).returncode == 0
+            if ativo and (not TUNEL["ate"] or time.time() > TUNEL["ate"]):
+                tunel(False, "passou o tempo")
+        except Exception:
+            pass
+        time.sleep(60)
 
 
 def uid_quiosque():
@@ -1871,6 +1915,10 @@ def executar(c):
         atualizar("comando da Central")
     elif acao == "teste_impressao":
         teste_impressao()
+    elif acao == "remoto_ligar":
+        tunel(True, "pedido por %s" % (c.get("por") or "Central"))
+    elif acao == "remoto_desligar":
+        tunel(False, "pedido por %s" % (c.get("por") or "Central"))
     elif acao == "teste_van":
         open(TESTE_VAN_ARQ, "w").write(time.strftime("%Y-%m-%d %H:%M:%S"))
         evento("comando", detalhe="próximo voucher vai sair como EXTRA (teste da van lotada)")
@@ -1978,6 +2026,7 @@ def main():
     os.makedirs(os.path.dirname(FILA_ARQ), exist_ok=True)
     evento("agente_iniciou", detalhe="versão %s" % VERSAO)
     threading.Thread(target=laco_navegador, daemon=True).start()
+    threading.Thread(target=laco_tunel, daemon=True).start()
     if CFG.get("offline_voucher", True):
         threading.Thread(target=servidor_offline, daemon=True).start()
         threading.Thread(target=laco_offline, daemon=True).start()
@@ -2433,6 +2482,25 @@ EOT
 else
   info "Não consegui instalar x11vnc/novnc (sem internet?). O acesso remoto fica para a próxima atualização."
 fi
+
+# acesso remoto pela INTERNET (4G, rede Hydro): túnel Cloudflare só quando pedido pela Central (desliga sozinho em 2 h)
+if ! command -v cloudflared >/dev/null 2>&1; then
+  info "Instalando o túnel de acesso pela internet (cloudflared)…"
+  ARQ_CF=amd64; [ "$(uname -m)" = "aarch64" ] && ARQ_CF=arm64
+  if curl -fsSL -o /tmp/cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$ARQ_CF.deb" \
+     && dpkg -i /tmp/cloudflared.deb >/dev/null 2>&1; then ok "cloudflared instalado"; else info "Não consegui instalar o cloudflared (sem internet?)."; fi
+  rm -f /tmp/cloudflared.deb
+fi
+cat > /etc/systemd/system/totem-tunel.service <<'EOT'
+[Unit]
+Description=Totem: acesso remoto pela internet (túnel Cloudflare para o noVNC; ligado só pela Central)
+After=network-online.target totem-novnc.service
+[Service]
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080
+Restart=on-failure
+RestartSec=10
+EOT
+systemctl daemon-reload
 
 # serviços
 cat > /etc/systemd/system/totem-autologin.service <<'EOT'

@@ -32,9 +32,9 @@ erro() { echo -e "\e[31m✖ $*\e[0m" >&2; exit 1; }
 # ---------------------------------------------------------------- remover
 if [ "${1:-}" = "--remover" ]; then
   info "Removendo o modo quiosque…"
-  systemctl disable --now totem-agente.service totem-autologin.service totem-vnc.service totem-novnc.service 2>/dev/null || true
+  systemctl disable --now totem-agente.service totem-autologin.service totem-vnc.service totem-novnc.service totem-tunel.service 2>/dev/null || true
   rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service \
-        /etc/systemd/system/totem-vnc.service /etc/systemd/system/totem-novnc.service
+        /etc/systemd/system/totem-vnc.service /etc/systemd/system/totem-novnc.service /etc/systemd/system/totem-tunel.service
   systemctl daemon-reload
   [ -x /opt/totem/autologin.sh ] && /opt/totem/autologin.sh off
   rm -f /usr/share/xsessions/totem-quiosque.desktop /usr/share/applications/totem-voltar-quiosque.desktop \
@@ -304,6 +304,25 @@ EOT
 else
   info "Não consegui instalar x11vnc/novnc (sem internet?). O acesso remoto fica para a próxima atualização."
 fi
+
+# acesso remoto pela INTERNET (4G, rede Hydro): túnel Cloudflare só quando pedido pela Central (desliga sozinho em 2 h)
+if ! command -v cloudflared >/dev/null 2>&1; then
+  info "Instalando o túnel de acesso pela internet (cloudflared)…"
+  ARQ_CF=amd64; [ "$(uname -m)" = "aarch64" ] && ARQ_CF=arm64
+  if curl -fsSL -o /tmp/cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$ARQ_CF.deb" \
+     && dpkg -i /tmp/cloudflared.deb >/dev/null 2>&1; then ok "cloudflared instalado"; else info "Não consegui instalar o cloudflared (sem internet?)."; fi
+  rm -f /tmp/cloudflared.deb
+fi
+cat > /etc/systemd/system/totem-tunel.service <<'EOT'
+[Unit]
+Description=Totem: acesso remoto pela internet (túnel Cloudflare para o noVNC; ligado só pela Central)
+After=network-online.target totem-novnc.service
+[Service]
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080
+Restart=on-failure
+RestartSec=10
+EOT
+systemctl daemon-reload
 
 # serviços
 cat > /etc/systemd/system/totem-autologin.service <<'EOT'
