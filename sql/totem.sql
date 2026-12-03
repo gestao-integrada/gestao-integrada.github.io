@@ -109,13 +109,13 @@ end $$;
 grant execute on function public.totem_painel(text, text, int) to anon;
 
 -- ---------------------------------------------------------------- página: comandos e ajustes
--- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | atualizar | teste_impressao | papel | rolo | cancelar | url | senha | nome | hosts | teclado
+-- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | atualizar | teste_impressao | teste_van | papel | rolo | cancelar | url | senha | nome | hosts | teclado
 create or replace function public.totem_acao(p_token text, p_totem text, p_acao text, p_valor text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare q jsonb := public._bi_exige(p_token, true); quem text := coalesce(q->>'nome', 'Central'); txt text;
 begin
   if not exists (select 1 from totens where id = p_totem) then raise exception 'Totem não encontrado.'; end if;
-  if p_acao in ('recarregar', 'voltar_quiosque', 'sair_quiosque', 'reiniciar', 'atualizar', 'teste_impressao') then
+  if p_acao in ('recarregar', 'voltar_quiosque', 'sair_quiosque', 'reiniciar', 'atualizar', 'teste_impressao', 'teste_van') then
     update totens set cmd = jsonb_build_object('id', md5(random()::text || clock_timestamp()::text),
                                                'acao', p_acao, 'por', quem, 'em', now())
     where id = p_totem;

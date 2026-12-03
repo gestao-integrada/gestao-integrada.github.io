@@ -6,12 +6,13 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.9.1"
+VERSAO = "1.9.2"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
 IMP_ARQ = "/var/lib/totem/impressoes.json"
 VOUCHER_ARQ = "/var/lib/totem/vouchers.json"   # contagem local de vouchers (quando sem internet)
+TESTE_VAN_ARQ = "/var/lib/totem/teste-van"     # existe = o próximo voucher sai como EXTRA (teste pela Central)
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
 TRAVA_SAIDA = "/run/totem-saida"   # existe enquanto o quiosque está desligado de propósito
 
@@ -750,6 +751,13 @@ class Impressao:
             n = len(lista)
         vale = not linhas or str(v.get("destino") or "").strip().lower() in linhas
         extra = bool(limite and vale and n > limite)
+        if os.path.exists(TESTE_VAN_ARQ):   # teste pedido pela Central: só este voucher
+            try:
+                os.unlink(TESTE_VAN_ARQ)
+            except Exception:
+                pass
+            extra = True
+            evento("voucher", detalhe="TESTE: este voucher saiu como EXTRA (van lotada) a pedido da Central")
         evento("voucher", detalhe="%s %s %s: passageiro %d%s" % (v.get("data"), v.get("destino"), v.get("horario"), n,
                                                                     " (EXTRA, só ônibus)" if extra else ""))
         a = self.aba()
@@ -1113,6 +1121,9 @@ def executar(c):
         atualizar("comando da Central")
     elif acao == "teste_impressao":
         teste_impressao()
+    elif acao == "teste_van":
+        open(TESTE_VAN_ARQ, "w").write(time.strftime("%Y-%m-%d %H:%M:%S"))
+        evento("comando", detalhe="próximo voucher vai sair como EXTRA (teste da van lotada)")
 
 
 def teste_impressao():
