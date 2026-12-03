@@ -109,11 +109,12 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.8.4"
+VERSAO = "1.9.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
 IMP_ARQ = "/var/lib/totem/impressoes.json"
+VOUCHER_ARQ = "/var/lib/totem/vouchers.json"   # contagem local de vouchers (quando sem internet)
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
 TRAVA_SAIDA = "/run/totem-saida"   # existe enquanto o quiosque está desligado de propósito
 
@@ -438,6 +439,129 @@ setInterval(montar, 2000);
 """
 
 
+REGRAS_JS = r"""
+(function(){
+if (window.__totemRegras) return; window.__totemRegras = true;
+var P = (location.pathname || "").toLowerCase();
+function hojeISO(){ var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function avisar(titulo, texto){
+  if (window.Swal && Swal.fire) { Swal.fire({icon:"warning", title:titulo, text:texto}); return; }
+  alert(titulo + "\n\n" + texto);
+}
+// ---------------------------------------------------------------- tela de voucher: calendário grande + sem data passada
+if (/\/totem\/voucher\/?$/.test(P)) {
+  var DIAS = ["dom","seg","ter","qua","qui","sex","sáb"];
+  var cal = null;
+  function abrirCal(inp){
+    if (!cal) {
+      cal = document.createElement("div");
+      cal.setAttribute("style","position:fixed;inset:0;z-index:2147483646;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif");
+      document.body.appendChild(cal);
+      cal.addEventListener("click", function(e){ if (e.target === cal) cal.style.display = "none"; });
+    }
+    var h = '<div style="background:#fff;border-radius:18px;padding:22px;width:min(92vw,720px);box-shadow:0 10px 40px rgba(0,0,0,.4)">'
+      + '<div style="font:700 28px system-ui;color:#0f172a;margin-bottom:14px;text-align:center">Escolha a data da viagem</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">';
+    var base = new Date(); base.setHours(12,0,0,0);
+    for (var i = 0; i < 9; i++) {
+      var d = new Date(base.getTime() + i * 86400000);
+      var iso = new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+      var rot = i === 0 ? "HOJE" : i === 1 ? "AMANHÃ" : DIAS[d.getDay()].toUpperCase();
+      var sel = inp.value === iso;
+      h += '<button type="button" data-d="' + iso + '" style="padding:18px 6px;border-radius:14px;border:2px solid ' + (sel ? '#2563eb' : '#cbd5e1')
+        + ';background:' + (sel ? '#2563eb' : '#f8fafc') + ';color:' + (sel ? '#fff' : '#0f172a') + ';font:700 22px system-ui">'
+        + rot + '<br><span style="font-size:34px">' + iso.slice(8,10) + '/' + iso.slice(5,7) + '</span></button>';
+    }
+    h += '</div><button type="button" data-x="1" style="margin-top:16px;width:100%;padding:14px;border-radius:12px;border:1px solid #cbd5e1;background:#fff;font:600 20px system-ui">Cancelar</button></div>';
+    cal.innerHTML = h; cal.style.display = "flex";
+    Array.prototype.forEach.call(cal.querySelectorAll("button"), function(b){
+      b.addEventListener("click", function(ev){
+        ev.stopPropagation();
+        if (b.getAttribute("data-d")) {
+          inp.value = b.getAttribute("data-d");
+          inp.dispatchEvent(new Event("input", {bubbles:true})); inp.dispatchEvent(new Event("change", {bubbles:true}));
+        }
+        cal.style.display = "none";
+      });
+    });
+  }
+  function prepararData(){
+    var inp = document.getElementById("data");
+    if (!inp || inp.__totem) return;
+    inp.__totem = true;
+    inp.min = hojeISO();
+    if (!inp.value || inp.value < inp.min) inp.value = inp.min;
+    inp.style.fontSize = "1.4em"; inp.style.minHeight = "56px"; inp.style.cursor = "pointer";
+    ["mousedown","click","focus","keydown","touchstart"].forEach(function(n){
+      inp.addEventListener(n, function(e){
+        if (n === "keydown" && (e.key === "Tab")) return;
+        e.preventDefault(); inp.blur(); abrirCal(inp);
+      }, true);
+    });
+  }
+  document.addEventListener("DOMContentLoaded", prepararData);
+  setInterval(prepararData, 1000);
+  // o site abre o voucher numa janela nova e recarrega esta. Janela nova nasce sem as proteções do totem
+  // (e às vezes imprime antes delas chegarem), então abrimos o voucher NESTA tela; o erro interrompe o recarregar do site.
+  var abrirOrig = window.open;
+  window.open = function(u){
+    if (/imprimirvoucher/i.test(String(u || ""))) {
+      location.assign(u);
+      throw new Error("totem: voucher aberto na mesma tela");
+    }
+    return abrirOrig.apply(window, arguments);
+  };
+  // trava no envio: data vazia ou passada não gera voucher (roda antes do envio do site)
+  document.addEventListener("submit", function(e){
+    var inp = document.getElementById("data");
+    if (!inp) return;
+    if (!inp.value || inp.value < hojeISO()) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      avisar("Data inválida", "Não é possível gerar voucher para data passada. Escolha hoje ou uma data futura.");
+      abrirCal(inp);
+    }
+  }, true);
+}
+// ---------------------------------------------------------------- impressão do voucher: van lotada -> aviso de VOUCHER EXTRA
+if (/\/totem\/imprimirvoucher\/?$/.test(P)) {
+  var resp = null, esperando = [];
+  window.__totemVoucherResp = function(r){ resp = r || {}; esperando.splice(0).forEach(function(f){ f(); }); };
+  function marcarExtra(){
+    if (!resp || !resp.extra || document.getElementById("totem-extra")) return;
+    var alvo = document.querySelector(".receipt-header") || document.querySelector(".receipt") || document.body.firstChild;
+    var div = document.createElement("div");
+    div.id = "totem-extra";
+    div.setAttribute("style","border:4px solid #000;margin:6px 0 8px;padding:6px 4px;text-align:center;color:#000;font-family:Arial,sans-serif");
+    div.innerHTML = '<div style="font-size:30px;font-weight:900;letter-spacing:1px">VOUCHER EXTRA</div>'
+      + '<div style="font-size:17px;font-weight:800;margin-top:4px">VÁLIDO SOMENTE PARA ÔNIBUS</div>'
+      + '<div style="font-size:13px;font-weight:700;margin-top:4px">Van lotada (' + (resp.limite || 18) + ' passageiros). Este voucher NÃO vale para a van.</div>'
+      + '<div style="font-size:13px;margin-top:2px">Passageiro nº ' + (resp.n || "") + ' neste horário</div>';
+    if (alvo && alvo.parentNode) {
+      if (alvo.classList && alvo.classList.contains("receipt-header")) alvo.parentNode.insertBefore(div, alvo.nextSibling);
+      else alvo.parentNode.insertBefore(div, alvo);
+    }
+  }
+  function avisarAgente(){
+    try {
+      var v = JSON.parse(localStorage.getItem("voucherData") || "null");
+      if (v && window.__totemImp) window.__totemImp(JSON.stringify({evento: "voucher", v: {codigo: v.codigo, data: v.data, destino: v.destino, horario: v.horario, empresa: v.empresa}}));
+      else resp = {};
+    } catch(e) { resp = {}; }
+  }
+  avisarAgente();
+  // o site chama window.print() 1 s depois de montar; seguramos até a resposta do agente (no máximo 4 s)
+  var printOrig = window.print.bind(window);
+  window.print = function(){
+    if (resp) { marcarExtra(); return printOrig(); }
+    var feito = false;
+    function vai(){ if (feito) return; feito = true; marcarExtra(); printOrig(); }
+    esperando.push(vai); setTimeout(vai, 4000);
+  };
+}
+})();
+"""
+
+
 def pagina_usuario(url):
     """Aba que o usuário vê (site, página em branco, erro ou nova aba). Páginas internas do Chrome ficam de fora."""
     u = (url or "").lower()
@@ -489,7 +613,7 @@ class Aba(threading.Thread):
             self.cmd("Runtime.addBinding", {"name": "__totemImp"})
             self.cmd("Page.enable")
             self.cmd("Runtime.enable")
-            js = SOBREPOSICAO_JS + (TECLADO_JS if CFG.get("teclado", True) else "")
+            js = SOBREPOSICAO_JS + (TECLADO_JS if CFG.get("teclado", True) else "") + (REGRAS_JS if CFG.get("regras_voucher", True) else "")
             self.cmd("Page.addScriptToEvaluateOnNewDocument", {"source": js})
             self.cmd("Runtime.evaluate", {"expression": js})
             self.cmd("Runtime.evaluate", {"expression": "location.href+'\\n'+document.title", "returnByValue": True})
@@ -665,6 +789,8 @@ class Impressao:
             d = json.loads(payload)
         except Exception:
             d = {}
+        if d.get("evento") == "voucher":      # tela de impressão do voucher abriu: conta passageiros do horário
+            return self.voucher(d.get("v") or {})
         if d.get("evento") == "impresso":     # a página acabou de imprimir
             time.sleep(2)                       # dá tempo do CUPS registrar o trabalho
             t = self.trabalhos()
@@ -695,6 +821,39 @@ class Impressao:
                 evento("impressora", detalhe="FALHA: passageiro informou que a etiqueta não saiu 2 vezes (%s). Verificar papel/bobina." % self.job)
                 self.perguntar("Problema na impressora", "Não conseguimos imprimir. Pode ser falta de papel na bobina. "
                                "Procure o responsável pelo totem. Seu voucher já foi gerado.", ["OK"], prazo=20)
+
+    def voucher(self, v):
+        """Conta vouchers por data + destino + horário (Supabase, todos os totens; sem internet: conta local).
+        Passou do limite da van -> a página imprime o aviso de VOUCHER EXTRA (só ônibus)."""
+        limite = int(CFG.get("limite_van", 18) or 0)
+        linhas = [x.strip().lower() for x in CFG.get("linhas_van", []) if x.strip()]
+        chave = "|".join(str(v.get(k) or "") for k in ("data", "destino", "horario"))
+        n = None
+        try:
+            r = rpc("totem_voucher", {"p_id": CFG["totem_id"], "p_chave": CFG["chave"], "p_codigo": str(v.get("codigo") or ""),
+                                      "p_data": v.get("data"), "p_destino": v.get("destino"), "p_horario": v.get("horario"),
+                                      "p_empresa": v.get("empresa")})
+            n = int((r or {}).get("n") or 0) or None
+        except Exception as e:
+            log("voucher supabase:", e)
+        if n is None:   # sem internet: contagem só deste totem
+            try:
+                cont = json.load(open(VOUCHER_ARQ))
+            except Exception:
+                cont = {}
+            lista = cont.setdefault(chave, [])
+            if v.get("codigo") not in lista:
+                lista.append(v.get("codigo"))
+            cont = {k: x for k, x in cont.items() if k.split("|")[0] >= time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * 3))}
+            json.dump(cont, open(VOUCHER_ARQ, "w"))
+            n = len(lista)
+        vale = not linhas or str(v.get("destino") or "").strip().lower() in linhas
+        extra = bool(limite and vale and n > limite)
+        evento("voucher", detalhe="%s %s %s: passageiro %d%s" % (v.get("data"), v.get("destino"), v.get("horario"), n,
+                                                                    " (EXTRA, só ônibus)" if extra else ""))
+        a = self.aba()
+        if a:
+            a.js("window.__totemVoucherResp&&window.__totemVoucherResp(%s)" % json.dumps({"n": n, "extra": extra, "limite": limite}))
 
     def laco(self):
         while True:

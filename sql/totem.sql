@@ -158,3 +158,38 @@ begin
   return json_build_object('ok', true);
 end $$;
 grant execute on function public.totem_acao(text, text, text, text) to anon;
+
+-- ---------------------------------------------------------------- vouchers impressos (contagem da van 24 h por data + destino + horário)
+-- A van leva 18; do 19º em diante o totem imprime "VOUCHER EXTRA, válido só para ônibus". Conta todos os totens.
+create table if not exists public.totem_vouchers (
+  codigo    text primary key,          -- código do voucher da TFleet (reimpressão não conta de novo)
+  totem_id  text references public.totens(id) on delete set null,
+  data      date,
+  destino   text,
+  horario   text,
+  empresa   text,
+  ts        timestamptz not null default now()
+);
+create index if not exists totem_vouchers_viagem on public.totem_vouchers (data, destino, horario, ts);
+alter table public.totem_vouchers enable row level security;
+revoke all on public.totem_vouchers from anon, authenticated;
+
+create or replace function public.totem_voucher(p_id text, p_chave text, p_codigo text, p_data text, p_destino text,
+                                                p_horario text, p_empresa text default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare n int; d date;
+begin
+  if not exists (select 1 from totens where id = p_id and chave = p_chave) then raise exception 'totem inválido'; end if;
+  if coalesce(p_codigo, '') = '' then raise exception 'voucher sem código'; end if;
+  begin d := p_data::date; exception when others then d := null; end;
+  insert into totem_vouchers (codigo, totem_id, data, destino, horario, empresa)
+  values (left(p_codigo, 60), p_id, d, left(p_destino, 120), left(p_horario, 40), left(p_empresa, 120))
+  on conflict (codigo) do nothing;
+  -- posição deste voucher na viagem (1º, 2º, … pela ordem de emissão)
+  select count(*) into n from totem_vouchers v
+  where v.data is not distinct from d and v.destino is not distinct from left(p_destino, 120)
+    and v.horario is not distinct from left(p_horario, 40)
+    and v.ts <= (select ts from totem_vouchers where codigo = left(p_codigo, 60));
+  return json_build_object('n', n);
+end $$;
+grant execute on function public.totem_voucher(text, text, text, text, text, text, text) to anon;
