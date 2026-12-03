@@ -78,6 +78,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq python3 python3-websocket poppler-utils xterm x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
+apt-get install -y -qq python3-qrcode >/dev/null 2>&1 || info "python3-qrcode não instalado (voucher provisório sai sem QR)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
   T=$(mktemp -d)
