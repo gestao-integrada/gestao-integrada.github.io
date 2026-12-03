@@ -108,7 +108,7 @@ end $$;
 grant execute on function public.totem_painel(text, text, int) to anon;
 
 -- ---------------------------------------------------------------- página: comandos e ajustes
--- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | cancelar | url | senha | nome | hosts
+-- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | cancelar | url | senha | nome | hosts | teclado
 create or replace function public.totem_acao(p_token text, p_totem text, p_acao text, p_valor text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare q jsonb := public._bi_exige(p_token, true); quem text := coalesce(q->>'nome', 'Central'); txt text;
@@ -130,6 +130,9 @@ begin
     if coalesce(p_valor, '') !~ '^[0-9a-f]{64}$' then raise exception 'Senha inválida.'; end if;
     update totens set cfg = cfg || jsonb_build_object('pin_sha256', p_valor) where id = p_totem;
     txt := 'trocou a senha de saída';
+  elsif p_acao = 'teclado' then   -- teclado na tela: on/off
+    update totens set cfg = cfg || jsonb_build_object('teclado', p_valor = 'on') where id = p_totem;
+    txt := 'teclado na tela ' || case when p_valor = 'on' then 'ligado' else 'desligado' end;
   elsif p_acao = 'nome' then
     update totens set nome = left(nullif(trim(p_valor), ''), 80) where id = p_totem;
     txt := 'renomeou para ' || coalesce(p_valor, '');

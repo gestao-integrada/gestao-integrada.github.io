@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.0.0"
+VERSAO = "1.1.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
@@ -39,6 +39,7 @@ def carregar_cfg():
     CFG.setdefault("hosts_extra", [])
     CFG.setdefault("bloquear_outros", True)
     CFG.setdefault("usuario", "quiosque")
+    CFG.setdefault("teclado", True)
 
 
 def salvar_cfg():
@@ -175,6 +176,15 @@ window.__totemResp = function(ok, texto){ if (!raiz) return; msg(texto || (ok ? 
 if (document.documentElement) montar();
 document.addEventListener("DOMContentLoaded", montar);
 setInterval(montar, 2000);
+// teclado físico: bloqueia F1-F12 e atalhos de Ctrl/Alt (deixa copiar, colar, recortar, desfazer, selecionar tudo)
+window.addEventListener("keydown", function(e){
+  var k = (e.key || "").toLowerCase();
+  var edicao = (e.ctrlKey || e.metaKey) && !e.altKey && ["a","c","v","x","z","y"].indexOf(k) >= 0;
+  if (/^f([1-9]|1[0-2])$/.test(k) || e.metaKey || (e.altKey && !edicao) || ((e.ctrlKey || e.metaKey) && !edicao) || k === "contextmenu") {
+    e.preventDefault(); e.stopImmediatePropagation();
+  }
+}, true);
+window.addEventListener("contextmenu", function(e){ e.preventDefault(); }, true);
 })();
 """
 
@@ -287,8 +297,10 @@ def host_permitido(url):
         u = urllib.parse.urlsplit(url)
     except Exception:
         return True
+    if url in ("", "about:blank") or u.scheme in ("chrome-error", "data", "blob"):
+        return True   # página em branco / erro de rede não são navegação do usuário
     if u.scheme not in ("http", "https"):
-        return True   # about:blank, chrome-error:// etc. não são navegação do usuário
+        return False  # file://, chrome://, view-source:, devtools:// (teclado físico) -> volta ao início
     h = (u.hostname or "").lower()
     base = (urllib.parse.urlsplit(CFG.get("url", "")).hostname or "").lower()
     lista = [base] + [x.strip().lower() for x in CFG.get("hosts_extra", []) if x.strip()]
@@ -390,18 +402,46 @@ class Aba(threading.Thread):
 ABAS = {}
 
 
+POLITICA = "/etc/opt/chrome/policies/managed/totem-quiosque.json"
+
+
 def laco_navegador():
     base = "http://127.0.0.1:%d" % CFG["cdp_porta"]
+    sem_cdp = 0
     while True:
         try:
             with urllib.request.urlopen(base + "/json/list", timeout=3) as r:
                 alvos = json.load(r)
+            sem_cdp = 0
+            paginas = [a for a in alvos if a.get("type") == "page"]
+            # atalho do teclado abriu outra janela/aba: fecha as extras e deixa só a primeira do quiosque
+            if len(paginas) > 1:
+                ids = [p["id"] for p in paginas]
+                manter = next((i for i in list(ABAS) if i in ids), ids[-1])
+                for a in paginas:
+                    if a["id"] != manter:
+                        evento("aba_fechada", a.get("url"), "janela extra aberta pelo teclado")
+                        try:
+                            urllib.request.urlopen(base + "/json/close/" + a["id"], timeout=3).read()
+                        except Exception:
+                            pass
             for a in alvos:
                 if a.get("type") == "page" and a["id"] not in ABAS and a.get("webSocketDebuggerUrl"):
                     ABAS[a["id"]] = Aba(a, ABAS)
                     ABAS[a["id"]].start()
         except Exception:
-            pass
+            # navegador do quiosque aberto mas sem a porta local (política travou a depuração): tira a trava de DevTools
+            if modo_atual() == "quiosque":
+                sem_cdp += 1
+                if sem_cdp == 60 and os.path.exists(POLITICA):
+                    try:
+                        pol = json.load(open(POLITICA))
+                        if pol.pop("DeveloperToolsAvailability", None) is not None:
+                            json.dump(pol, open(POLITICA, "w"), indent=2)
+                            evento("politica_ajustada", detalhe="sem porta local com DevTools bloqueado; liberado para o agente voltar")
+                            sh(["pkill", "-u", CFG.get("usuario", "quiosque"), "-f", "chrome"])
+                    except Exception as e:
+                        log("politica:", e)
         time.sleep(2)
 
 
@@ -523,6 +563,9 @@ def aplicar_cfg(cfg):
         if k in cfg and cfg[k] is not None and cfg[k] != "" and cfg[k] != CFG.get(k):
             CFG[k] = cfg[k]
             mudou = True
+            if k == "teclado":   # o teclado é injetado ao abrir o navegador: reabre
+                evento("teclado", detalhe="ligado" if cfg[k] else "desligado")
+                sh(["pkill", "-u", CFG.get("usuario", "quiosque"), "-f", "chrome"])
             if k == "url":
                 evento("url_inicial", cfg[k], "alterada pela Central")
                 for a in list(ABAS.values()):
