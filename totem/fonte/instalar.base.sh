@@ -76,7 +76,7 @@ info "Nome: $NOME   Rotação da tela: $ROTACAO"
 info "Instalando pacotes (pode levar alguns minutos)…"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-websocket poppler-utils x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
+apt-get install -y -qq python3 python3-websocket poppler-utils xterm x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
@@ -167,7 +167,7 @@ POL='{
   "PrintPreviewUseSystemDefaultPrinter": true,
   "DefaultPrinterSelection": "{ \"kind\": \"local\", \"namePattern\": \"TOTEM_80MM\" }",
   "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
-  "URLAllowlist": ["chrome://print/*"],
+  "URLAllowlist": ["chrome://print/*", "chrome-untrusted://print/*", "chrome://pdf-viewer/*", "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/*"],
   "IncognitoModeAvailability": 1,
   "BrowserGuestModeEnabled": false,
   "BrowserAddPersonEnabled": false,
@@ -249,6 +249,8 @@ cat > /usr/share/ppd/totem/totem-80mm.ppd <<'EOT'
 *DefaultFont: Courier
 *Font Courier: Standard "(002.004S)" Standard ROM
 EOT
+# guarda o arquivo de cada impressão por 1 h (o totem reimprime quando o passageiro diz que não saiu)
+cupsctl PreserveJobFiles=3600 >/dev/null 2>&1 || true
 # usa a mesma porta USB da fila padrão atual (ICOD_PT80KM no totem01); senão a 1ª impressora USB térmica vista
 URI_USB=$(LC_ALL=C lpstat -v 2>/dev/null | grep -i -E 'usb://(icod|custom)|pt80|vkp|kpm' | grep -v '^device for TOTEM_80MM:' | head -1 | sed -E 's/^device for [^:]+: //' || true)
 [ -n "$URI_USB" ] || URI_USB=$(lpinfo -v 2>/dev/null | awk '$1=="direct" && tolower($2) ~ /^usb:\/\/(icod|custom)/ {print $2; exit}' || true)
@@ -327,7 +329,8 @@ EOT
 systemctl daemon-reload
 systemctl enable totem-autologin.service totem-agente.service >/dev/null 2>&1
 systemctl restart totem-agente.service
-/opt/totem/autologin.sh on
+# se alguém saiu do quiosque com a senha (técnico usando o modo normal), não puxa de volta
+[ -e /run/totem-saida ] || /opt/totem/autologin.sh on
 # totem não dorme nem suspende
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
 ok "Serviços ligados"
