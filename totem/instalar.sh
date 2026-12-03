@@ -78,6 +78,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq python3 python3-websocket poppler-utils xterm x11-xserver-utils x11-utils xinput unclutter curl ca-certificates cups cups-client usbutils >/dev/null
 apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
+apt-get install -y -qq python3-qrcode >/dev/null 2>&1 || info "python3-qrcode não instalado (voucher provisório sai sem QR)"
 if ! command -v google-chrome-stable >/dev/null; then
   info "Baixando o Google Chrome…"
   T=$(mktemp -d)
@@ -107,9 +108,9 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # - Põe a "porta de saída" com senha na página do quiosque (segurar 10 s em qualquer lugar da tela, ou Ctrl+Shift+F12).
 # - Recebe comandos da Central: recarregar, voltar ao quiosque, sair do quiosque, reiniciar.
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
-import hashlib, http.server, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
+import hashlib, http.server, json, os, re, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.10"
+VERSAO = "1.11"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -1017,6 +1018,10 @@ def off_atualizar_listas():
         except Exception as e:
             log("offline lista", chave, e)
     listas["em"] = agora_iso()
+    try:
+        off_cache_recibo()
+    except Exception as e:
+        log("offline recibo:", e)
     with OFF_TRAVA:
         d = off_ler()
         antigas = d["listas"]
@@ -1168,6 +1173,81 @@ def laco_offline():
         time.sleep(15)
 
 
+OFF_DIR = "/var/lib/totem/offline-cache"
+
+
+def off_cache_recibo():
+    """Guarda a página de impressão do voucher da TFleet (e os scripts/estilos dela, como o gerador de QR)
+    para o voucher provisório sair no mesmo modelo, com QR, mesmo sem internet."""
+    import hashlib as _h
+    base = urllib.parse.urljoin(CFG["url"] if CFG["url"].endswith("/") else CFG["url"] + "/", "imprimirVoucher")
+    req = urllib.request.Request(base, headers={"User-Agent": "Mozilla/5.0 totem-agente"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        html = r.read(800000).decode("utf-8", "replace")
+    if "voucherData" not in html:
+        raise RuntimeError("página de impressão diferente do esperado")
+    os.makedirs(OFF_DIR, exist_ok=True)
+
+    def troca(m):
+        url = m.group(2)
+        if url.startswith("data:") or url.startswith("#"):
+            return m.group(0)
+        absu = urllib.parse.urljoin(base, url)
+        ext = os.path.splitext(urllib.parse.urlsplit(absu).path)[1].lower()
+        ext = ext if ext in (".js", ".css", ".png", ".svg", ".woff", ".woff2") else ".bin"
+        nome = _h.sha1(absu.encode()).hexdigest()[:16] + ext
+        try:
+            rq = urllib.request.Request(absu, headers={"User-Agent": "Mozilla/5.0 totem-agente"})
+            with urllib.request.urlopen(rq, timeout=15) as r2:
+                dados = r2.read(3000000)
+            with open(os.path.join(OFF_DIR, nome), "wb") as f:
+                f.write(dados)
+        except Exception as e:
+            log("offline recurso", absu, e)
+            return m.group(0)
+        return m.group(1) + "/cache/" + nome + m.group(3)
+
+    html = re.sub(r'(<script[^>]*\ssrc=["\'])([^"\']+)(["\'])', troca, html, flags=re.I)
+    html = re.sub(r'(<link[^>]*\shref=["\'])([^"\']+)(["\'])', troca, html, flags=re.I)
+    tmp = os.path.join(OFF_DIR, "recibo.html.tmp")
+    with open(tmp, "w") as f:
+        f.write(html)
+    os.replace(tmp, os.path.join(OFF_DIR, "recibo.html"))
+
+
+# aviso PROVISÓRIO posto na página de impressão guardada da TFleet (antes do print automático de 1 s)
+OFF_AVISO_JS = r"""<script>document.addEventListener("DOMContentLoaded",function(){try{
+var v=JSON.parse(localStorage.getItem("voucherData")||"{}");if(!v.provisorio)return;
+var h=document.querySelector(".receipt-header")||document.querySelector(".receipt");if(!h)return;
+var d=document.createElement("div");d.setAttribute("style","border:4px dashed #000;margin:8px 0;padding:6px;text-align:center;color:#000;font-family:Arial,sans-serif");
+d.innerHTML='<div style="font-size:28px;font-weight:900">PROVISÓRIO</div><div style="font-size:13px;font-weight:700">Emitido sem internet. Será registrado no sistema quando a conexão voltar.</div>';
+if(h.classList.contains("receipt-header"))h.parentNode.insertBefore(d,h.nextSibling);else h.insertBefore(d,h.firstChild);
+var l=document.querySelector(".label-code");if(l)l.textContent="Código provisório";
+}catch(e){}});</script>"""
+
+
+def off_recibo():
+    try:
+        html = open(os.path.join(OFF_DIR, "recibo.html")).read()
+    except Exception:
+        return OFF_RECIBO_HTML
+    i = html.lower().find("<head>")
+    return html[:i + 6] + OFF_AVISO_JS + html[i + 6:] if i >= 0 else OFF_AVISO_JS + html
+
+
+def off_qr_svg(texto):
+    try:
+        import qrcode, qrcode.image.svg
+        img = qrcode.make(texto, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+        import io
+        b = io.BytesIO()
+        img.save(b)
+        return b.getvalue()
+    except Exception as e:
+        log("qr:", e)
+        return None
+
+
 class OffHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -1187,7 +1267,21 @@ class OffHandler(http.server.BaseHTTPRequestHandler):
         if p in ("", "/totem", "/totem/voucher"):
             return self.enviar(200, OFF_FORM_HTML, "text/html; charset=utf-8")
         if p == "/totem/imprimirvoucher":
-            return self.enviar(200, OFF_RECIBO_HTML, "text/html; charset=utf-8")
+            return self.enviar(200, off_recibo(), "text/html; charset=utf-8")
+        if p.startswith("/cache/"):
+            nome = os.path.basename(u.path)
+            if not re.match(r"^[0-9a-f]{16}\.[a-z0-9]{2,5}$", nome):
+                return self.enviar(404, {"erro": "não achei"})
+            try:
+                dados = open(os.path.join(OFF_DIR, nome), "rb").read()
+            except Exception:
+                return self.enviar(404, {"erro": "não achei"})
+            tipos = {".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml",
+                     ".woff": "font/woff", ".woff2": "font/woff2"}
+            return self.enviar(200, dados, tipos.get(os.path.splitext(nome)[1], "application/octet-stream"))
+        if p == "/api/qr":
+            svg = off_qr_svg(urllib.parse.parse_qs(u.query).get("t", [""])[0][:60])
+            return self.enviar(200, svg, "image/svg+xml") if svg else self.enviar(404, {"erro": "sem qr"})
         if p == "/api/listas":
             return self.enviar(200, off_ler()["listas"])
         if p == "/api/pessoa":
@@ -1295,7 +1389,7 @@ hr{border:0;border-top:2px solid #000;margin:8px 0}.lab{font-size:12px}.cod{font
 </style></head><body><div class="receipt">
 <div class="receipt-header center"><h2>SISTEMA TOTEM</h2><p>Voucher de Viagem</p></div>
 <div class="prov"><b>PROVISÓRIO</b><span>Emitido sem internet. Será registrado no sistema quando a conexão voltar.</span></div>
-<hr><div class="center"><div class="lab">Código provisório</div><div class="cod" id="cod">-</div></div>
+<hr><div class="center"><div class="lab">Código provisório</div><div class="cod" id="cod">-</div><img id="qr" alt="" style="width:170px;height:170px;margin-top:4px"></div>
 <div class="highlight"><div class="dest" id="dest">-</div><div class="hor" id="hor">-</div><div id="dat">-</div></div>
 <div class="l"><span>Nome</span><b id="nome">-</b></div>
 <div class="l"><span>CPF</span><b id="cpf">-</b></div>
@@ -1307,7 +1401,7 @@ document.addEventListener("DOMContentLoaded", function(){
   var v = {}; try { v = JSON.parse(localStorage.getItem("voucherData") || "{}") || {}; } catch(e) {}
   function p(i, t){ document.getElementById(i).textContent = t || "-"; }
   var d = (v.data || "").split("-");
-  p("cod", v.codigo); p("dest", v.destino); p("hor", v.horario); p("dat", d.length === 3 ? d[2] + "/" + d[1] + "/" + d[0] : v.data);
+  p("cod", v.codigo); if (v.codigo) document.getElementById("qr").src = "/api/qr?t=" + encodeURIComponent(v.codigo); p("dest", v.destino); p("hor", v.horario); p("dat", d.length === 3 ? d[2] + "/" + d[1] + "/" + d[0] : v.data);
   p("nome", v.nome); p("cpf", (v.cpf || "").replace(/^(\d{3})\.\d{3}\.\d{3}/, "$1.***.***")); p("emp", v.empresa); p("ts", v.timestamp);
   setTimeout(function(){ window.print(); }, 1000);
 });
