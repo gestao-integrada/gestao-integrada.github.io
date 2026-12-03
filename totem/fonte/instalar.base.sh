@@ -159,14 +159,15 @@ Type=Application
 Categories=System;
 EOT
 
-# travas do Chrome para teclado físico (DevTools NÃO é bloqueado por política: isso desliga a porta local que o agente usa;
+# travas do Chrome para teclado físico (chrome:// bloqueado página por página: bloquear chrome://* inteiro
+# também bloqueia a tela de impressão que o Chrome usa por dentro e o voucher não imprime) (DevTools NÃO é bloqueado por política: isso desliga a porta local que o agente usa;
 # F12/Ctrl+Shift+I são bloqueados na página) (valem para o Chrome deste computador todo; no modo normal use o Firefox)
 POL='{
   "RemoteDebuggingAllowed": true,
   "PrintHeaderFooter": false,
   "PrintPreviewUseSystemDefaultPrinter": true,
   "DefaultPrinterSelection": "{ \"kind\": \"local\", \"namePattern\": \"TOTEM_80MM\" }",
-  "URLBlocklist": ["file://*", "chrome://*", "view-source:*", "chrome-extension://*"],
+  "URLBlocklist": ["file://*", "view-source:*", "chrome-extension://*", "chrome://settings*", "chrome://flags*", "chrome://extensions*", "chrome://history*", "chrome://downloads*", "chrome://policy*", "chrome://inspect*", "chrome://net-internals*", "chrome://chrome-urls*", "chrome://about*", "chrome://version*", "chrome://management*", "chrome://password-manager*", "chrome://bookmarks*", "chrome://apps*", "chrome://components*", "chrome://crashes*", "chrome://gpu*", "chrome://sync-internals*", "chrome://system*", "chrome://devices*", "chrome://device-log*", "chrome://media-internals*", "chrome://webrtc-internals*", "chrome://serviceworker-internals*", "chrome://indexeddb-internals*", "chrome://quota-internals*", "chrome://signin-internals*", "chrome://site-engagement*", "chrome://translate-internals*", "chrome://tracing*", "chrome://user-actions*", "chrome://web-app-internals*", "chrome://accessibility*", "chrome://app-service-internals*", "chrome://attribution-internals*", "chrome://autofill-internals*", "chrome://dino*", "chrome://discards*", "chrome://download-internals*", "chrome://family-link-user-internals*", "chrome://histograms*", "chrome://interstitials*", "chrome://local-state*", "chrome://memory-internals*", "chrome://net-export*", "chrome://network-errors*", "chrome://omnibox*", "chrome://prefs-internals*", "chrome://process-internals*", "chrome://safe-browsing*", "chrome://sandbox*", "chrome://segmentation-internals*", "chrome://topics-internals*", "chrome://ukm*", "chrome://usb-internals*", "chrome://whats-new*", "chrome://new-tab-page*", "chrome://newtab*", "chrome://help*", "chrome://reset-password*", "chrome://restart*", "chrome://quit*", "chrome://kill*", "chrome://hang*", "chrome://crash*"],
   "URLAllowlist": ["chrome://print/*", "chrome-untrusted://print/*", "chrome://pdf-viewer/*", "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/*"],
   "IncognitoModeAvailability": 1,
   "BrowserGuestModeEnabled": false,
