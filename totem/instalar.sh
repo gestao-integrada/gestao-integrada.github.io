@@ -109,7 +109,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.8.0"
+VERSAO = "1.8.1"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -612,6 +612,10 @@ class Impressao:
         self.trava = threading.Lock()
 
     def aba(self):
+        """A aba que está na frente: a janela do voucher (aberta pelo site) se existir, senão a do quiosque."""
+        extras = sorted((t, i) for i, t in EXTRAS.items() if i in ABAS)
+        if extras:
+            return ABAS[extras[-1][1]]
         return ABAS.get(PRINCIPAL["id"]) or next(iter(ABAS.values()), None)
 
     def perguntar(self, titulo, texto, botoes, prazo=60):
@@ -624,8 +628,13 @@ class Impressao:
         a = self.aba()
         if a:
             a.js("window.__totemPergunta&&window.__totemPergunta('')")
-            if inicio:
-                a.navegar(CFG["url"])
+        if inicio:
+            for i in list(EXTRAS):          # fecha a janela do voucher e volta para a tela inicial
+                fechar_aba(i)
+                EXTRAS.pop(i, None)
+            p = ABAS.get(PRINCIPAL["id"])
+            if p:
+                p.navegar(CFG["url"])
         self.job, self.tentativa, self.prazo = None, 0, None
 
     def trabalhos(self):
@@ -697,6 +706,13 @@ class Impressao:
 
 
 IMPRESSAO = Impressao()
+
+
+def fechar_aba(i):
+    try:
+        urllib.request.urlopen("http://127.0.0.1:%d/json/close/%s" % (CFG["cdp_porta"], i), timeout=3).read()
+    except Exception:
+        pass
 
 
 ABAS = {}
@@ -1064,13 +1080,13 @@ def laco_atualizacao():
             ult = float(ler("/var/lib/totem/ultima_atualizacao", "0") or 0)
             if os.path.exists(TRAVA_SAIDA):
                 pass   # técnico no modo normal: não atualiza agora (a atualização reabriria o quiosque)
-            elif nova and nova != VERSAO and len(nova) < 20 and time.time() - ult > 7200:
+            elif nova and nova != VERSAO and len(nova) < 20 and time.time() - ult > 600:
                 with open("/var/lib/totem/ultima_atualizacao", "w") as f:
                     f.write(str(time.time()))
                 atualizar("versão nova publicada: %s (esta é %s)" % (nova, VERSAO))
         except Exception as e:
             log("checar atualização:", e)
-        time.sleep(600 if os.path.exists(TRAVA_SAIDA) else 6 * 3600)
+        time.sleep(600 if os.path.exists(TRAVA_SAIDA) else 3600)
 
 
 def laco_envio():
