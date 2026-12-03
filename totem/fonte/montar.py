@@ -12,4 +12,7 @@ base = open(os.path.join(d, "instalar.base.sh")).read()
 saida = os.path.join(d, "..", "instalar.sh")
 open(saida, "w").write(base.replace("@@ARQUIVOS@@", "\n".join(partes)))
 os.chmod(saida, 0o755)
-print("gerado", os.path.normpath(saida))
+import re
+v = re.search(r'^VERSAO = "([^"]+)"', open(os.path.join(d, "agente.py")).read(), re.M).group(1)
+open(os.path.join(d, "..", "versao.txt"), "w").write(v + "\n")
+print("gerado", os.path.normpath(saida), "versão", v)
