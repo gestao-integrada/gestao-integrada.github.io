@@ -1,0 +1,193 @@
+#!/bin/bash
+# =====================================================================================================
+# TOTEM EM MODO QUIOSQUE — instalação única (Ubuntu 22.04 / 24.04 com GDM)
+#
+#   sudo bash instalar.sh ["https://link-do-totem"] [--nome "Totem 01"] [--rotacao normal|left|right|inverted]
+#                                                   [--hosts "outro.site.com,*.dominio.com"]
+#   sudo bash instalar.sh --remover                 (desfaz tudo e volta o computador ao normal)
+#
+# O que faz:
+#  1. Cria o usuário "quiosque" (sem senha, sem sudo) que entra sozinho ao ligar.
+#  2. Esse usuário abre só o Chrome em tela cheia no link do totem (sem barra, sem atalhos, sem trocar de tela),
+#     com teclado na tela (letras e números) quando o passageiro toca num campo (CPF, nome, e-mail).
+#  3. Para sair: 5 toques rápidos no canto superior esquerdo -> teclado de senha -> volta para a tela de login
+#     normal do Ubuntu (o técnico entra com o usuário dele). Ao reiniciar, volta sozinho ao quiosque.
+#  4. Serviço totem-agente: manda hardware (CPU, RAM, disco, temperatura, rede, uptime) e o log das páginas
+#     abertas para o Supabase do Monitor, e recebe comandos da Central (recarregar, reiniciar, voltar ao quiosque).
+# Pode rodar de novo para atualizar: mantém a identidade do totem.
+# =====================================================================================================
+set -euo pipefail
+
+SUPABASE_URL="https://orhuxmsrdnugpogvtnbg.supabase.co"
+SUPABASE_KEY="sb_publishable_Hu4Ns0jDTesWzDmVseAl_Q_ubCJa5wL"   # chave pública (a mesma do Monitor)
+PIN_PADRAO_SHA256="0eadf1d576bd3ec3f0e6d305a44136b198701bf1f369a001a848c4c561b3c0e6"   # 8015 (troque pela Central)
+USUARIO=quiosque
+
+ok()   { echo -e "\e[32m✔\e[0m $*"; }
+info() { echo -e "\e[36m→\e[0m $*"; }
+erro() { echo -e "\e[31m✖ $*\e[0m" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || erro "Rode com sudo:  sudo bash $0 \"https://link-do-totem\""
+
+# ---------------------------------------------------------------- remover
+if [ "${1:-}" = "--remover" ]; then
+  info "Removendo o modo quiosque…"
+  systemctl disable --now totem-agente.service totem-autologin.service 2>/dev/null || true
+  rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service
+  systemctl daemon-reload
+  [ -x /opt/totem/autologin.sh ] && /opt/totem/autologin.sh off
+  rm -f /usr/share/xsessions/totem-quiosque.desktop /usr/share/applications/totem-voltar-quiosque.desktop \
+        /etc/X11/xorg.conf.d/90-totem-quiosque.conf /var/lib/AccountsService/users/$USUARIO
+  systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true
+  rm -rf /opt/totem
+  ok "Pronto. O usuário '$USUARIO' e /etc/totem foram mantidos (apague com: sudo deluser --remove-home $USUARIO; sudo rm -rf /etc/totem)."
+  ok "Reinicie o computador:  sudo reboot"
+  exit 0
+fi
+
+# ---------------------------------------------------------------- parâmetros
+URL=""; NOME=""; ROTACAO=""; HOSTS=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --nome) NOME="$2"; shift 2;;
+    --rotacao) ROTACAO="$2"; shift 2;;
+    --hosts) HOSTS="$2"; shift 2;;
+    http://*|https://*) URL="$1"; shift;;
+    *) erro "Parâmetro não reconhecido: $1";;
+  esac
+done
+CFG=/etc/totem/config.json
+if [ -z "$URL" ] && [ -f "$CFG" ]; then URL=$(python3 -c "import json;print(json.load(open('$CFG'))['url'])"); fi
+[ -n "$URL" ] || URL="https://sistemanorte.tfleet.com.br/Totem/"   # padrão: Totem de atendimento TFleet
+[ -n "$NOME" ] || NOME=$(hostname | sed 's/-Default-string//')
+case "${ROTACAO:-auto}" in auto|normal|left|right|inverted) ;; *) erro "--rotacao deve ser normal, left, right ou inverted";; esac
+if [ -z "$ROTACAO" ]; then
+  # usa a mesma rotação que já está configurada na tela do Ubuntu (Configurações > Telas)
+  R=$(grep -ho '<rotation>[a-z_]*</rotation>' /home/*/.config/monitors.xml /var/lib/gdm3/.config/monitors.xml 2>/dev/null | head -1 | sed 's/<[^>]*>//g' || true)
+  case "$R" in left|right) ROTACAO=$R;; upside_down) ROTACAO=inverted;; *) ROTACAO=normal;; esac
+fi
+info "Link do totem: $URL"
+info "Nome: $NOME   Rotação da tela: $ROTACAO"
+
+# ---------------------------------------------------------------- pacotes
+info "Instalando pacotes (pode levar alguns minutos)…"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq python3 python3-websocket x11-xserver-utils x11-utils xinput unclutter curl ca-certificates >/dev/null
+apt-get install -y -qq matchbox-window-manager >/dev/null 2>&1 || info "matchbox não instalado (opcional, segue sem ele)"
+if ! command -v google-chrome-stable >/dev/null; then
+  info "Baixando o Google Chrome…"
+  T=$(mktemp -d)
+  if curl -fsSL -o "$T/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
+    apt-get install -y -qq "$T/chrome.deb" >/dev/null
+  else
+    info "Chrome não baixou; usando o Chromium (snap)"
+    snap install chromium
+  fi
+  rm -rf "$T"
+fi
+ok "Pacotes ok"
+
+# ---------------------------------------------------------------- usuário do quiosque
+if ! id "$USUARIO" >/dev/null 2>&1; then
+  adduser --disabled-password --gecos "Totem (quiosque)" "$USUARIO" >/dev/null
+fi
+passwd -l "$USUARIO" >/dev/null 2>&1 || true      # não entra pela tela de login, só pelo login automático
+ok "Usuário '$USUARIO' pronto"
+
+# ---------------------------------------------------------------- arquivos
+mkdir -p /opt/totem /etc/totem /var/lib/totem
+@@ARQUIVOS@@
+chmod 755 /opt/totem/*.sh /opt/totem/agente.py
+
+# configuração (mantém identidade e senha se já existir)
+python3 - "$CFG" "$URL" "$NOME" "$ROTACAO" "$HOSTS" "$SUPABASE_URL" "$SUPABASE_KEY" "$PIN_PADRAO_SHA256" "$USUARIO" <<'PY'
+import json, os, secrets, sys
+arq, url, nome, rot, hosts, sburl, sbkey, pin, usuario = sys.argv[1:]
+c = json.load(open(arq)) if os.path.exists(arq) else {}
+mid = open("/etc/machine-id").read().strip()
+c.setdefault("totem_id", "totem-" + mid[:10])
+c.setdefault("chave", secrets.token_hex(16))
+c.setdefault("pin_sha256", pin)
+c.update(url=url, nome=nome, rotacao=rot, supabase_url=sburl, supabase_key=sbkey, usuario=usuario)
+if hosts:
+    c["hosts_extra"] = [h.strip() for h in hosts.split(",") if h.strip()]
+json.dump(c, open(arq, "w"), indent=2, ensure_ascii=False)
+os.chmod(arq, 0o600)
+print("   ID do totem:", c["totem_id"])
+PY
+printf 'URL=%q\nROTACAO=%q\nPORTA=9222\n' "$URL" "$ROTACAO" > /etc/totem/sessao.conf
+chmod 644 /etc/totem/sessao.conf
+
+# sessão "Totem (quiosque)" no Xorg + login automático
+cat > /usr/share/xsessions/totem-quiosque.desktop <<'EOT'
+[Desktop Entry]
+Name=Totem (quiosque)
+Comment=Abre só a página do totem em tela cheia
+Exec=/opt/totem/sessao.sh
+Type=Application
+EOT
+mkdir -p /var/lib/AccountsService/users
+cat > /var/lib/AccountsService/users/$USUARIO <<'EOT'
+[User]
+Session=totem-quiosque
+XSession=totem-quiosque
+SystemAccount=false
+EOT
+mkdir -p /etc/X11/xorg.conf.d
+cat > /etc/X11/xorg.conf.d/90-totem-quiosque.conf <<'EOT'
+# Totem: impede Ctrl+Alt+F1..F12 (trocar de tela) e Ctrl+Alt+Backspace (matar a tela)
+Section "ServerFlags"
+  Option "DontVTSwitch" "true"
+  Option "DontZap" "true"
+EndSection
+EOT
+
+# atalho para o técnico voltar ao quiosque a partir do modo normal (pede a senha do Ubuntu)
+cat > /usr/share/applications/totem-voltar-quiosque.desktop <<'EOT'
+[Desktop Entry]
+Name=Voltar ao modo quiosque
+Comment=Fecha esta sessão e volta a tela do totem
+Exec=pkexec /opt/totem/voltar.sh
+Icon=view-fullscreen
+Terminal=false
+Type=Application
+Categories=System;
+EOT
+
+# serviços
+cat > /etc/systemd/system/totem-autologin.service <<'EOT'
+[Unit]
+Description=Totem: liga o login automático do quiosque ao ligar o computador
+Before=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/opt/totem/autologin.sh on
+[Install]
+WantedBy=graphical.target
+EOT
+cat > /etc/systemd/system/totem-agente.service <<'EOT'
+[Unit]
+Description=Totem: agente (hardware, log de páginas, saída com senha, comandos da Central)
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/bin/python3 /opt/totem/agente.py
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOT
+systemctl daemon-reload
+systemctl enable totem-autologin.service totem-agente.service >/dev/null 2>&1
+systemctl restart totem-agente.service
+/opt/totem/autologin.sh on
+# totem não dorme nem suspende
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target >/dev/null 2>&1 || true
+ok "Serviços ligados"
+
+echo
+ok "INSTALADO. Reinicie para entrar no modo quiosque:  sudo reboot"
+echo "   Sair do quiosque: 5 toques rápidos no canto SUPERIOR ESQUERDO da tela -> senha."
+echo "   Voltar ao quiosque: reiniciar, ou no modo normal abrir o app 'Voltar ao modo quiosque'."
+echo "   Desfazer tudo: sudo bash $0 --remover"

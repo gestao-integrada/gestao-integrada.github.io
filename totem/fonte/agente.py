@@ -1,0 +1,601 @@
+#!/usr/bin/env python3
+# Agente do totem (Gestão Integrada).
+# - Envia hardware (CPU, RAM, disco, temperatura, rede, uptime) e o log de páginas abertas ao Supabase.
+# - Põe a "porta de saída" com senha na página do quiosque (5 toques no canto superior esquerdo).
+# - Recebe comandos da Central: recarregar, voltar ao quiosque, sair do quiosque, reiniciar.
+# Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
+import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
+
+VERSAO = "1.0.0"
+CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
+SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
+FILA_ARQ = os.environ.get("TOTEM_FILA", "/var/lib/totem/fila.json")
+TRAVA_SAIDA = "/run/totem-saida"   # existe enquanto o quiosque está desligado de propósito
+
+CFG = {}
+LOCK = threading.Lock()
+EVENTOS = []            # eventos ainda não enviados
+URL_ATUAL = {"url": None, "titulo": None, "ts": None}
+PIN_ERROS = []          # horários das senhas erradas
+CPU_ANT = None
+LOGIN_DESDE = None      # desde quando está parado na tela de login
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def agora_iso():
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def carregar_cfg():
+    global CFG
+    with open(CFG_ARQ) as f:
+        CFG = json.load(f)
+    CFG.setdefault("cdp_porta", 9222)
+    CFG.setdefault("intervalo_s", 60)
+    CFG.setdefault("volta_login_min", 10)
+    CFG.setdefault("hosts_extra", [])
+    CFG.setdefault("bloquear_outros", True)
+    CFG.setdefault("usuario", "quiosque")
+
+
+def salvar_cfg():
+    tmp = CFG_ARQ + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(CFG, f, indent=2, ensure_ascii=False)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CFG_ARQ)
+    # o que a sessão do quiosque precisa ler (sem a chave nem a senha)
+    s = "URL=%s\nROTACAO=%s\nPORTA=%d\n" % (shlex.quote(CFG.get("url", "about:blank")),
+                                               shlex.quote(CFG.get("rotacao", "normal")), int(CFG["cdp_porta"]))
+    with open(SESSAO_ARQ + ".tmp", "w") as f:
+        f.write(s)
+    os.chmod(SESSAO_ARQ + ".tmp", 0o644)
+    os.replace(SESSAO_ARQ + ".tmp", SESSAO_ARQ)
+
+
+def evento(tipo, url=None, detalhe=None):
+    e = {"ts": agora_iso(), "tipo": tipo}
+    if url:
+        e["url"] = str(url)[:1000]
+    if detalhe:
+        e["detalhe"] = str(detalhe)[:1000]
+    with LOCK:
+        EVENTOS.append(e)
+        del EVENTOS[:-2000]   # sem internet por muito tempo: guarda só os 2000 últimos
+    log("evento", tipo, url or "", detalhe or "")
+
+
+def sh(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except Exception:
+        return ""
+
+
+# ---------------------------------------------------------------- sessões (quiosque / normal / tela de login)
+def modo_atual():
+    """quiosque = usuário totem logado; normal = outra pessoa logada na tela; login = tela de login."""
+    ids = [l.split()[0] for l in sh(["loginctl", "list-sessions", "--no-legend"]).splitlines() if l.strip()]
+    tem_greeter = False
+    for sid in ids:
+        p = dict(x.split("=", 1) for x in sh(["loginctl", "show-session", sid, "-p", "Name", "-p", "Type",
+                                               "-p", "Class", "-p", "State", "-p", "Remote"]).splitlines() if "=" in x)
+        if p.get("Remote") == "yes" or p.get("Type") not in ("x11", "wayland"):
+            continue
+        if p.get("State") == "closing":
+            continue
+        if p.get("Class") == "greeter":
+            tem_greeter = True
+            continue
+        if p.get("Name") == CFG.get("usuario", "quiosque"):
+            return "quiosque"
+        return "normal"
+    return "login" if tem_greeter else "sem_tela"
+
+
+def autologin(ligar):
+    sh(["/opt/totem/autologin.sh", "on" if ligar else "off"])
+
+
+def sair_quiosque(motivo):
+    evento("saida_quiosque", detalhe=motivo)
+    open(TRAVA_SAIDA, "w").close()
+    autologin(False)
+    time.sleep(1)
+    sh(["loginctl", "terminate-user", CFG.get("usuario", "quiosque")])
+
+
+def voltar_quiosque(motivo):
+    evento("volta_quiosque", detalhe=motivo)
+    try:
+        os.remove(TRAVA_SAIDA)
+    except FileNotFoundError:
+        pass
+    autologin(True)
+    sh(["systemctl", "restart", "gdm3"], timeout=60)
+
+
+# ---------------------------------------------------------------- página do quiosque (Chrome DevTools Protocol, só local)
+SOBREPOSICAO_JS = r"""
+(function(){
+if (window.__totemOK) return; window.__totemOK = true;
+var toques = [], host, raiz, aberto = false, digitos = "", fechaT;
+function montar(){
+  if (host && host.isConnected) return;
+  var pai = document.documentElement; if (!pai) return;
+  host = document.createElement("div");
+  host.setAttribute("style","all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647");
+  pai.appendChild(host);
+  raiz = host.attachShadow({mode:"closed"});
+  raiz.innerHTML = '<style>'
+   + '.c{position:fixed;left:0;top:0;width:70px;height:70px;background:transparent;-webkit-tap-highlight-color:transparent}'
+   + '.f{position:fixed;inset:0;background:rgba(15,23,42,.72);display:none;align-items:center;justify-content:center;font:18px system-ui,sans-serif}'
+   + '.b{background:#fff;border-radius:16px;padding:20px;width:300px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}'
+   + '.t{font-weight:700;color:#0f172a;margin-bottom:6px}.m{color:#5b6678;font-size:14px;min-height:20px;margin:6px 0}'
+   + '.d{font-size:30px;letter-spacing:8px;height:40px;color:#0f172a}'
+   + '.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}'
+   + 'button{font:600 22px system-ui,sans-serif;padding:14px 0;border-radius:10px;border:1px solid #d6dbe4;background:#f4f6fb;color:#0f172a}'
+   + 'button.ok{background:#2563eb;color:#fff;border-color:#2563eb}.x{margin-top:10px;width:100%;font-size:16px}'
+   + '</style><div class="c"></div><div class="f"><div class="b"><div class="t">Sair do modo totem</div>'
+   + '<div class="m">Digite a senha</div><div class="d"></div><div class="g"></div>'
+   + '<button class="x">Cancelar</button></div></div>';
+  var g = raiz.querySelector(".g");
+  ["1","2","3","4","5","6","7","8","9","⌫","0","OK"].forEach(function(k){
+    var b = document.createElement("button"); b.textContent = k; if (k==="OK") b.className = "ok";
+    b.addEventListener("click", function(ev){ ev.stopPropagation(); tecla(k); }); g.appendChild(b);
+  });
+  raiz.querySelector(".x").addEventListener("click", fechar);
+  raiz.querySelector(".c").addEventListener("pointerdown", function(ev){
+    ev.preventDefault(); ev.stopPropagation(); var t = Date.now();
+    toques = toques.filter(function(x){ return t - x < 4000; }); toques.push(t);
+    if (toques.length >= 5) { toques = []; abrir(); }
+  });
+}
+function el(s){ return raiz.querySelector(s); }
+function mostrar(){ el(".d").textContent = digitos.replace(/./g, "●"); }
+function msg(t){ el(".m").textContent = t; }
+function abrir(){ aberto = true; digitos = ""; mostrar(); msg("Digite a senha"); el(".f").style.display = "flex"; tempo(); }
+function fechar(){ aberto = false; digitos = ""; el(".f").style.display = "none"; clearTimeout(fechaT); }
+function tempo(){ clearTimeout(fechaT); fechaT = setTimeout(fechar, 30000); }
+function tecla(k){
+  tempo();
+  if (k === "⌫") { digitos = digitos.slice(0,-1); }
+  else if (k === "OK") {
+    if (!digitos) return;
+    msg("Verificando…");
+    try { window.__totemSair(JSON.stringify({pin: digitos})); } catch(e) { msg("Agente do totem fora do ar"); }
+    digitos = "";
+  } else if (digitos.length < 12) { digitos += k; }
+  mostrar();
+}
+window.__totemResp = function(ok, texto){ if (!raiz) return; msg(texto || (ok ? "Saindo do modo totem…" : "Senha errada")); if (ok) setTimeout(fechar, 4000); };
+if (document.documentElement) montar();
+document.addEventListener("DOMContentLoaded", montar);
+setInterval(montar, 2000);
+})();
+"""
+
+
+TECLADO_JS = r"""
+(function(){
+if (window.__totemTecladoOK) return; window.__totemTecladoOK = true;
+var host, raiz, alvo = null, modo = "abc", maiusc = false, esconderT;
+var TIPOS = /^(text|email|search|tel|number|password|url)$/i;
+var NUM = /cpf|cnpj|tel|fone|cel|matr|cep|numero|codigo|cracha|rg\b/i;
+function montar(){
+  if (host && host.isConnected) return;
+  if (!document.documentElement) return;
+  host = document.createElement("div");
+  host.setAttribute("style","all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2147483646");
+  document.documentElement.appendChild(host);
+  raiz = host.attachShadow({mode:"closed"});
+  raiz.innerHTML = '<style>'
+   + '.k{display:none;background:#d7dbe3;padding:8px 6px 10px;box-shadow:0 -4px 16px rgba(0,0,0,.25);font:600 22px system-ui,sans-serif;user-select:none;-webkit-user-select:none}'
+   + '.r{display:flex;gap:6px;justify-content:center;margin:6px 0}'
+   + '.t{flex:1;max-width:96px;min-height:58px;border-radius:9px;background:#fff;color:#0f172a;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 0 rgba(0,0,0,.25)}'
+   + '.t.e{background:#aeb6c4}.t.w2{flex:2;max-width:200px}.t.w5{flex:5;max-width:none}.t.ok{background:#2563eb;color:#fff}.t.on{background:#2563eb;color:#fff}'
+   + '.t:active{background:#93c5fd}.n .t{max-width:160px;min-height:66px;font-size:28px}'
+   + '</style><div class="k"></div>';
+  ["pointerdown","mousedown","touchstart"].forEach(function(ev){
+    raiz.querySelector(".k").addEventListener(ev, function(e){ e.preventDefault(); }, {passive:false});
+  });
+  raiz.querySelector(".k").addEventListener("pointerdown", function(e){
+    var t = e.composedPath()[0]; if (!t || !t.dataset || t.dataset.k === undefined) return; tecla(t.dataset.k);
+  });
+}
+function linhas(){
+  if (modo === "num") return [["1","2","3"],["4","5","6"],["7","8","9"],["ABC","0","⌫"],["Fechar ⌄"]];
+  var l = [["1","2","3","4","5","6","7","8","9","0"],["q","w","e","r","t","y","u","i","o","p"],
+           ["a","s","d","f","g","h","j","k","l","ç"],["⇧","z","x","c","v","b","n","m","⌫"],
+           ["123","@","espaço",".","-","_",".com","Fechar ⌄"]];
+  return l;
+}
+function desenhar(){
+  var k = raiz.querySelector(".k");
+  k.className = "k" + (modo === "num" ? " n" : "");
+  k.innerHTML = linhas().map(function(r){
+    return '<div class="r">' + r.map(function(c){
+      var cls = "t", txt = c;
+      if (c === "espaço") cls += " w5";
+      else if (c === "Fechar ⌄" || c === ".com") cls += " e w2";
+      else if (c === "⇧") cls += " e" + (maiusc ? " on" : "");
+      else if (c === "⌫" || c === "123" || c === "ABC") cls += " e";
+      if (c.length === 1 && maiusc && modo !== "num") txt = c.toUpperCase();
+      return '<div class="' + cls + '" data-k="' + c + '">' + txt + '</div>';
+    }).join("") + '</div>';
+  }).join("");
+}
+function inserir(txt){
+  if (!alvo) return;
+  if (document.activeElement !== alvo) alvo.focus();
+  if (!document.execCommand("insertText", false, txt)) {
+    alvo.value += txt; alvo.dispatchEvent(new Event("input", {bubbles:true}));
+  }
+  alvo.dispatchEvent(new KeyboardEvent("keyup", {bubbles:true, key: txt}));
+}
+function tecla(c){
+  if (c === "Fechar ⌄") { if (alvo) alvo.blur(); esconder(); return; }
+  if (c === "⇧") { maiusc = !maiusc; desenhar(); return; }
+  if (c === "123") { modo = "num"; desenhar(); return; }
+  if (c === "ABC") { modo = "abc"; desenhar(); return; }
+  if (c === "⌫") {
+    if (alvo && document.activeElement !== alvo) alvo.focus();
+    if (!document.execCommand("delete", false)) { alvo.value = alvo.value.slice(0,-1); alvo.dispatchEvent(new Event("input",{bubbles:true})); }
+    alvo && alvo.dispatchEvent(new KeyboardEvent("keyup", {bubbles:true, key:"Backspace"}));
+    return;
+  }
+  var t = c === "espaço" ? " " : c;
+  if (maiusc && t.length === 1) { t = t.toUpperCase(); maiusc = false; desenhar(); }
+  inserir(t);
+}
+function mostrar(el){
+  montar(); clearTimeout(esconderT); alvo = el;
+  var im = (el.getAttribute("inputmode") || "").toLowerCase();
+  modo = (el.type === "number" || el.type === "tel" || im === "numeric" || im === "decimal" || im === "tel" ||
+          NUM.test((el.name || "") + " " + (el.id || "") + " " + (el.placeholder || ""))) ? "num" : "abc";
+  maiusc = false; desenhar();
+  raiz.querySelector(".k").style.display = "block";
+  document.documentElement.style.paddingBottom = raiz.querySelector(".k").offsetHeight + "px";
+  setTimeout(function(){ try { el.scrollIntoView({block:"center", behavior:"smooth"}); } catch(e){} }, 50);
+}
+function esconder(){
+  alvo = null; if (!raiz) return;
+  raiz.querySelector(".k").style.display = "none";
+  document.documentElement.style.paddingBottom = "";
+}
+function editavel(el){
+  return el && ((el.tagName === "INPUT" && TIPOS.test(el.type || "text") && !el.readOnly && !el.disabled) ||
+                (el.tagName === "TEXTAREA" && !el.readOnly && !el.disabled) || el.isContentEditable);
+}
+document.addEventListener("focusin", function(e){ if (editavel(e.target)) mostrar(e.target); }, true);
+document.addEventListener("focusout", function(){
+  clearTimeout(esconderT);
+  esconderT = setTimeout(function(){ if (!editavel(document.activeElement)) esconder(); }, 250);
+}, true);
+if (document.documentElement) montar();
+document.addEventListener("DOMContentLoaded", function(){ montar(); if (editavel(document.activeElement)) mostrar(document.activeElement); });
+setInterval(montar, 2000);
+})();
+"""
+
+
+def host_permitido(url):
+    try:
+        u = urllib.parse.urlsplit(url)
+    except Exception:
+        return True
+    if u.scheme not in ("http", "https"):
+        return True   # about:blank, chrome-error:// etc. não são navegação do usuário
+    h = (u.hostname or "").lower()
+    base = (urllib.parse.urlsplit(CFG.get("url", "")).hostname or "").lower()
+    lista = [base] + [x.strip().lower() for x in CFG.get("hosts_extra", []) if x.strip()]
+    for p in lista:
+        if p.startswith("*.") and (h == p[2:] or h.endswith(p[1:])):
+            return True
+        if h == p:
+            return True
+    return False
+
+
+class Aba(threading.Thread):
+    """Uma aba do Chrome do quiosque: injeta a porta de saída e registra as páginas."""
+
+    def __init__(self, alvo, abas):
+        super().__init__(daemon=True)
+        self.alvo, self.abas, self.n, self.ws = alvo, abas, 0, None
+        self.envio = threading.Lock()
+
+    def cmd(self, metodo, params=None):
+        with self.envio:
+            self.n += 1
+            self.ws.send(json.dumps({"id": self.n, "method": metodo, "params": params or {}}))
+
+    def run(self):
+        import websocket
+        tid = self.alvo["id"]
+        try:
+            self.ws = websocket.create_connection(self.alvo["webSocketDebuggerUrl"], suppress_origin=True, timeout=10)
+            self.ws.settimeout(None)
+            self.cmd("Runtime.addBinding", {"name": "__totemSair"})
+            self.cmd("Page.enable")
+            self.cmd("Runtime.enable")
+            js = SOBREPOSICAO_JS + (TECLADO_JS if CFG.get("teclado", True) else "")
+            self.cmd("Page.addScriptToEvaluateOnNewDocument", {"source": js})
+            self.cmd("Runtime.evaluate", {"expression": js})
+            self.cmd("Runtime.evaluate", {"expression": "location.href+'\\n'+document.title", "returnByValue": True})
+            ult = None
+            while True:
+                m = json.loads(self.ws.recv())
+                metodo, p = m.get("method"), m.get("params", {})
+                if metodo == "Page.frameNavigated" and not p.get("frame", {}).get("parentId"):
+                    url = p["frame"].get("url", "")
+                    if CFG.get("bloquear_outros") and not host_permitido(url):
+                        evento("bloqueado", url, "fora do domínio do totem; voltou para o início")
+                        self.cmd("Page.navigate", {"url": CFG["url"]})
+                elif metodo == "Page.loadEventFired":
+                    self.cmd("Runtime.evaluate", {"expression": "location.href+'\\n'+document.title", "returnByValue": True})
+                elif metodo == "Page.navigatedWithinDocument":
+                    if p.get("url") and p["url"] != ult:
+                        ult = p["url"]
+                        URL_ATUAL.update(url=ult, ts=agora_iso())
+                        evento("pagina", ult)
+                elif metodo == "Runtime.bindingCalled" and p.get("name") == "__totemSair":
+                    threading.Thread(target=self.verificar_pin, args=(p.get("payload", ""),), daemon=True).start()
+                elif "result" in m and isinstance(m["result"].get("result", {}).get("value"), str):
+                    v = m["result"]["result"]["value"]
+                    if "\n" in v:
+                        url, titulo = v.split("\n", 1)
+                        if url != ult and url.startswith("http"):
+                            ult = url
+                            URL_ATUAL.update(url=url, titulo=titulo, ts=agora_iso())
+                            evento("pagina", url, titulo or None)
+        except Exception as e:
+            log("aba", tid, "fechou:", e)
+        finally:
+            self.abas.pop(tid, None)
+
+    def responder(self, ok, texto=None):
+        try:
+            self.cmd("Runtime.evaluate", {"expression": "window.__totemResp&&window.__totemResp(%s,%s)" % (
+                "true" if ok else "false", json.dumps(texto))})
+        except Exception:
+            pass
+
+    def verificar_pin(self, payload):
+        try:
+            pin = str(json.loads(payload).get("pin", ""))
+        except Exception:
+            pin = ""
+        t = time.time()
+        PIN_ERROS[:] = [x for x in PIN_ERROS if t - x < 300]
+        if len(PIN_ERROS) >= 5:
+            evento("pin_bloqueado", detalhe="5 senhas erradas em 5 min")
+            return self.responder(False, "Muitas tentativas. Espere 5 minutos.")
+        if hashlib.sha256(pin.encode()).hexdigest() == CFG.get("pin_sha256"):
+            self.responder(True)
+            time.sleep(1.5)
+            sair_quiosque("senha digitada no totem")
+        else:
+            PIN_ERROS.append(t)
+            evento("pin_errado")
+            self.responder(False)
+
+    def navegar(self, url):
+        self.cmd("Page.navigate", {"url": url})
+
+
+ABAS = {}
+
+
+def laco_navegador():
+    base = "http://127.0.0.1:%d" % CFG["cdp_porta"]
+    while True:
+        try:
+            with urllib.request.urlopen(base + "/json/list", timeout=3) as r:
+                alvos = json.load(r)
+            for a in alvos:
+                if a.get("type") == "page" and a["id"] not in ABAS and a.get("webSocketDebuggerUrl"):
+                    ABAS[a["id"]] = Aba(a, ABAS)
+                    ABAS[a["id"]].start()
+        except Exception:
+            pass
+        time.sleep(2)
+
+
+def navegador_ativo():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/json/version" % CFG["cdp_porta"], timeout=2) as r:
+            return json.load(r).get("Browser")
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------- hardware
+def ler(arq, padrao=""):
+    try:
+        with open(arq) as f:
+            return f.read().strip()
+    except Exception:
+        return padrao
+
+
+def cpu_pct():
+    global CPU_ANT
+    v = [int(x) for x in ler("/proc/stat").splitlines()[0].split()[1:]]
+    ocioso, total = v[3] + v[4], sum(v)
+    pct = None
+    if CPU_ANT:
+        dt = total - CPU_ANT[1]
+        pct = round(100 * (1 - (ocioso - CPU_ANT[0]) / dt), 1) if dt > 0 else None
+    CPU_ANT = (ocioso, total)
+    return pct
+
+
+def temperatura():
+    temps = []
+    for z in sorted(os.listdir("/sys/class/thermal")) if os.path.isdir("/sys/class/thermal") else []:
+        t = ler("/sys/class/thermal/%s/temp" % z)
+        if t.lstrip("-").isdigit() and int(t) > 0:
+            temps.append(int(t) / 1000)
+    hw = "/sys/class/hwmon"
+    for h in os.listdir(hw) if os.path.isdir(hw) else []:
+        for f in os.listdir(os.path.join(hw, h)):
+            if f.startswith("temp") and f.endswith("_input"):
+                t = ler(os.path.join(hw, h, f))
+                if t.isdigit() and int(t) > 0:
+                    temps.append(int(t) / 1000)
+    temps = [t for t in temps if 5 < t < 130]
+    return round(max(temps), 1) if temps else None
+
+
+def rede():
+    r = {}
+    for l in ler("/proc/net/route").splitlines()[1:]:
+        c = l.split()
+        if len(c) > 2 and c[1] == "00000000":
+            r["interface"] = c[0]
+            break
+    i = r.get("interface")
+    if i:
+        r["tipo"] = "wifi" if os.path.isdir("/sys/class/net/%s/wireless" % i) else "cabo"
+        r["ip"] = (sh(["ip", "-4", "-o", "addr", "show", "dev", i]).split("inet ")[1:] or [""])[0].split("/")[0] or None
+        r["mac"] = ler("/sys/class/net/%s/address" % i) or None
+        r["rx_mb"] = round(int(ler("/sys/class/net/%s/statistics/rx_bytes" % i, "0")) / 1e6, 1)
+        r["tx_mb"] = round(int(ler("/sys/class/net/%s/statistics/tx_bytes" % i, "0")) / 1e6, 1)
+        if r["tipo"] == "wifi":
+            for l in sh(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi", "list", "--rescan", "no"]).splitlines():
+                if l.startswith("yes:") or l.startswith("sim:"):
+                    p = l.rsplit(":", 1)
+                    r["ssid"] = p[0].split(":", 1)[1]
+                    r["sinal_pct"] = int(p[1]) if p[1].isdigit() else None
+                    break
+    else:
+        r["tipo"] = "sem_rede"
+    return r
+
+
+def coletar():
+    mem = {}
+    for l in ler("/proc/meminfo").splitlines():
+        k, v = l.split(":", 1)
+        mem[k] = int(v.split()[0])
+    d = shutil.disk_usage("/")
+    so = dict(l.split("=", 1) for l in ler("/etc/os-release").splitlines() if "=" in l)
+    return {
+        "versao_agente": VERSAO,
+        "hostname": socket.gethostname(),
+        "so": so.get("PRETTY_NAME", "").strip('"'),
+        "kernel": os.uname().release,
+        "cpu_modelo": next((l.split(":", 1)[1].strip() for l in ler("/proc/cpuinfo").splitlines() if l.startswith("model name")), None),
+        "cpu_pct": cpu_pct(),
+        "carga_1min": round(os.getloadavg()[0], 2),
+        "ram_total_mb": mem.get("MemTotal", 0) // 1024,
+        "ram_usada_mb": (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) // 1024,
+        "disco_total_gb": round(d.total / 1e9, 1),
+        "disco_usado_gb": round(d.used / 1e9, 1),
+        "temp_c": temperatura(),
+        "uptime_min": int(float(ler("/proc/uptime", "0 0").split()[0]) // 60),
+        "rede": rede(),
+        "modo": modo_atual(),
+        "navegador": navegador_ativo(),
+        "url_atual": URL_ATUAL.get("url"),
+        "titulo_atual": URL_ATUAL.get("titulo"),
+        "url_inicial": CFG.get("url"),
+    }
+
+
+# ---------------------------------------------------------------- Supabase
+def rpc(nome, corpo):
+    req = urllib.request.Request(CFG["supabase_url"].rstrip("/") + "/rest/v1/rpc/" + nome,
+                                 data=json.dumps(corpo).encode(), method="POST",
+                                 headers={"apikey": CFG["supabase_key"], "Authorization": "Bearer " + CFG["supabase_key"],
+                                          "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.loads(r.read() or b"null")
+
+
+def aplicar_cfg(cfg):
+    mudou = False
+    for k in ("url", "teclado", "pin_sha256", "hosts_extra", "intervalo_s", "volta_login_min", "bloquear_outros"):
+        if k in cfg and cfg[k] is not None and cfg[k] != "" and cfg[k] != CFG.get(k):
+            CFG[k] = cfg[k]
+            mudou = True
+            if k == "url":
+                evento("url_inicial", cfg[k], "alterada pela Central")
+                for a in list(ABAS.values()):
+                    a.navegar(cfg[k])
+    if mudou:
+        salvar_cfg()
+
+
+def executar(c):
+    acao = c.get("acao")
+    evento("comando", detalhe="%s (pedido por %s)" % (acao, c.get("por") or "Central"))
+    if acao == "recarregar":
+        for a in list(ABAS.values()):
+            a.navegar(CFG["url"])
+    elif acao == "sair_quiosque":
+        sair_quiosque("comando da Central")
+    elif acao == "voltar_quiosque":
+        threading.Timer(3, voltar_quiosque, args=("comando da Central",)).start()
+    elif acao == "reiniciar":
+        threading.Timer(3, lambda: sh(["systemctl", "reboot"])).start()
+
+
+def laco_envio():
+    global LOGIN_DESDE
+    cmd_feito = None
+    try:
+        with open(FILA_ARQ) as f:
+            EVENTOS[:0] = json.load(f)
+    except Exception:
+        pass
+    while True:
+        try:
+            dados = coletar()
+            # parado na tela de login (alguém saiu do quiosque e foi embora): volta sozinho
+            if dados["modo"] in ("login", "sem_tela"):
+                LOGIN_DESDE = LOGIN_DESDE or time.time()
+                if CFG["volta_login_min"] and time.time() - LOGIN_DESDE > CFG["volta_login_min"] * 60:
+                    LOGIN_DESDE = None
+                    voltar_quiosque("%d min parado na tela de login" % CFG["volta_login_min"])
+            else:
+                LOGIN_DESDE = None
+            with LOCK:
+                lote = EVENTOS[:300]
+            r = rpc("totem_enviar", {"p_id": CFG["totem_id"], "p_chave": CFG["chave"], "p_nome": CFG.get("nome"),
+                                     "p_dados": dados, "p_eventos": lote, "p_cmd_feito": cmd_feito})
+            with LOCK:
+                del EVENTOS[:len(lote)]
+            cmd_feito = None
+            r = r or {}
+            aplicar_cfg(r.get("cfg") or {})
+            c = r.get("cmd")
+            if c and c.get("id"):
+                cmd_feito = c["id"]
+                executar(c)
+        except Exception as e:
+            log("envio falhou:", e)
+        try:
+            with LOCK:
+                with open(FILA_ARQ, "w") as f:
+                    json.dump(EVENTOS, f)
+        except Exception:
+            pass
+        time.sleep(max(15, int(CFG.get("intervalo_s", 60))) if not cmd_feito else 5)
+
+
+def main():
+    carregar_cfg()
+    salvar_cfg()
+    os.makedirs(os.path.dirname(FILA_ARQ), exist_ok=True)
+    evento("agente_iniciou", detalhe="versão %s" % VERSAO)
+    threading.Thread(target=laco_navegador, daemon=True).start()
+    laco_envio()
+
+
+if __name__ == "__main__":
+    main()
