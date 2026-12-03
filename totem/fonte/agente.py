@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.4.0"
+VERSAO = "1.5.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -718,11 +718,36 @@ def executar(c):
     elif acao == "reiniciar":
         threading.Timer(3, lambda: sh(["systemctl", "reboot"])).start()
     elif acao == "atualizar":
-        # baixa o instalador publicado e roda fora deste serviço (ele reinicia o agente), depois reabre a tela
-        url = CFG.get("atualizar_url", "https://gestao-integrada.github.io/totem/instalar.sh")
-        cmd = ("curl -fsSL %s -o /var/lib/totem/instalar.sh && bash /var/lib/totem/instalar.sh "
-               "> /var/lib/totem/atualizar.log 2>&1 && systemctl restart gdm3") % shlex.quote(url)
-        sh(["systemd-run", "--unit", "totem-atualizar-%d" % int(time.time()), "--collect", "/bin/bash", "-c", cmd])
+        atualizar("comando da Central")
+
+
+BASE_ATUALIZA = "https://gestao-integrada.github.io/totem/"
+
+
+def atualizar(motivo):
+    """Baixa o instalador publicado e roda fora deste serviço (ele reinicia o agente); depois reabre a tela."""
+    url = CFG.get("atualizar_url", BASE_ATUALIZA + "instalar.sh")
+    evento("atualizando", detalhe=motivo)
+    cmd = ("curl -fsSL %s -o /var/lib/totem/instalar.sh && bash /var/lib/totem/instalar.sh "
+           "> /var/lib/totem/atualizar.log 2>&1 && systemctl restart gdm3") % shlex.quote(url)
+    sh(["systemd-run", "--unit", "totem-atualizar-%d" % int(time.time()), "--collect", "/bin/bash", "-c", cmd])
+
+
+def laco_atualizacao():
+    """Ao ligar e a cada 6 h: se a versão publicada for diferente desta, atualiza sozinho (no máximo 1 vez a cada 2 h)."""
+    time.sleep(45)   # deixa a rede subir
+    while True:
+        try:
+            with urllib.request.urlopen(BASE_ATUALIZA + "versao.txt?t=%d" % int(time.time()), timeout=20) as r:
+                nova = r.read().decode().strip()
+            ult = float(ler("/var/lib/totem/ultima_atualizacao", "0") or 0)
+            if nova and nova != VERSAO and len(nova) < 20 and time.time() - ult > 7200:
+                with open("/var/lib/totem/ultima_atualizacao", "w") as f:
+                    f.write(str(time.time()))
+                atualizar("versão nova publicada: %s (esta é %s)" % (nova, VERSAO))
+        except Exception as e:
+            log("checar atualização:", e)
+        time.sleep(6 * 3600)
 
 
 def laco_envio():
@@ -782,6 +807,8 @@ def main():
     os.makedirs(os.path.dirname(FILA_ARQ), exist_ok=True)
     evento("agente_iniciou", detalhe="versão %s" % VERSAO)
     threading.Thread(target=laco_navegador, daemon=True).start()
+    if CFG.get("auto_atualizar", True):
+        threading.Thread(target=laco_atualizacao, daemon=True).start()
     laco_envio()
 
 
