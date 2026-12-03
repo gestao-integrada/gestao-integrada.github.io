@@ -58,7 +58,7 @@ begin
 
   update totens set visto_em = now(), ultimo = p_dados, nome = coalesce(nome, left(p_nome, 80))
   where id = p_id;
-  insert into totem_amostras (totem_id, dados) values (p_id, p_dados);
+  insert into totem_amostras (totem_id, dados) values (p_id, p_dados #- '{acesso,senha}');
 
   insert into totem_eventos (totem_id, ts, tipo, url, detalhe)
   select p_id, coalesce((e->>'ts')::timestamptz, now()), left(e->>'tipo', 40), left(e->>'url', 1000), left(e->>'detalhe', 1000)
@@ -88,7 +88,8 @@ begin
     'agora', now(),
     'edita', (q->>'edita')::boolean,
     'totens', (select coalesce(json_agg(json_build_object(
-        'id', id, 'nome', nome, 'visto_em', visto_em, 'ultimo', ultimo,
+        'id', id, 'nome', nome, 'visto_em', visto_em,
+        'ultimo', case when (q->>'edita')::boolean then ultimo else ultimo #- '{acesso,senha}' end,   -- senha do acesso remoto só p/ quem edita
         'cfg', cfg - 'pin_sha256', 'tem_senha_propria', cfg ? 'pin_sha256',
         'cmd', cmd, 'cmd_ultimo', cmd_ultimo) order by nome), '[]') from totens),
     'eventos', (select coalesce(json_agg(e order by e.ts desc), '[]') from (

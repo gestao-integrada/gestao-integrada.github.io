@@ -32,8 +32,9 @@ erro() { echo -e "\e[31m✖ $*\e[0m" >&2; exit 1; }
 # ---------------------------------------------------------------- remover
 if [ "${1:-}" = "--remover" ]; then
   info "Removendo o modo quiosque…"
-  systemctl disable --now totem-agente.service totem-autologin.service 2>/dev/null || true
-  rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service
+  systemctl disable --now totem-agente.service totem-autologin.service totem-vnc.service totem-novnc.service 2>/dev/null || true
+  rm -f /etc/systemd/system/totem-agente.service /etc/systemd/system/totem-autologin.service \
+        /etc/systemd/system/totem-vnc.service /etc/systemd/system/totem-novnc.service
   systemctl daemon-reload
   [ -x /opt/totem/autologin.sh ] && /opt/totem/autologin.sh off
   rm -f /usr/share/xsessions/totem-quiosque.desktop /usr/share/applications/totem-voltar-quiosque.desktop \
@@ -108,7 +109,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.6.0"
+VERSAO = "1.7.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -754,6 +755,7 @@ def coletar():
         mem[k] = int(v.split()[0])
     d = shutil.disk_usage("/")
     so = dict(l.split("=", 1) for l in ler("/etc/os-release").splitlines() if "=" in l)
+    rd = rede()
     return {
         "versao_agente": VERSAO,
         "hostname": socket.gethostname(),
@@ -768,7 +770,7 @@ def coletar():
         "disco_usado_gb": round(d.used / 1e9, 1),
         "temp_c": temperatura(),
         "uptime_min": int(float(ler("/proc/uptime", "0 0").split()[0]) // 60),
-        "rede": rede(),
+        "rede": rd,
         "modo": modo_atual(),
         "navegador": navegador_ativo(),
         "url_atual": URL_ATUAL.get("url"),
@@ -777,7 +779,27 @@ def coletar():
         "tela": ler("/tmp/xrandr-%s.txt" % CFG.get("usuario", "quiosque"))[:800] or None,
         "sessao_log": "\n".join(ler("/home/%s/sessao-quiosque.log" % CFG.get("usuario", "quiosque")).splitlines()[-15:]) or None,
         "impressora": impressora(),
+        "acesso": acesso_remoto(rd.get("ip")),
     }
+
+
+def acesso_remoto(ip):
+    """Link do noVNC do totem (rede local). A senha só aparece na Central para quem tem permissão de editar."""
+    ativo = subprocess.run(["systemctl", "is-active", "--quiet", "totem-novnc.service"]).returncode == 0
+    r = {"ativo": ativo, "tela": os.path.exists("/run/user/%s/totem-tela" % uid_quiosque())}
+    if ativo and ip:
+        r["url"] = "http://%s:6080/vnc.html?autoconnect=1&resize=scale&reconnect=1" % ip
+    if CFG.get("vnc_senha"):
+        r["senha"] = CFG["vnc_senha"]
+    return r
+
+
+def uid_quiosque():
+    try:
+        import pwd
+        return pwd.getpwnam(CFG.get("usuario", "quiosque")).pw_uid
+    except Exception:
+        return "x"
 
 
 # ---------------------------------------------------------------- Supabase
@@ -938,6 +960,8 @@ echo "== $(date) sessão iniciada"
 . /etc/totem/sessao.conf            # URL, ROTACAO, PORTA (o agente mantém este arquivo)
 
 xset s off; xset s noblank; xset -dpms   # tela nunca apaga
+# acesso remoto (totem-vnc): diz em qual tela está o quiosque
+printf 'TELA_DISPLAY=%s\nTELA_XAUTH=%s\n' "$DISPLAY" "${XAUTHORITY:-$HOME/.Xauthority}" > /run/user/$(id -u)/totem-tela 2>/dev/null
 # tela: usa a saída principal (painel interno eDP/LVDS/DSI se existir) e espelha as outras.
 # Sem isso o Xorg junta duas saídas lado a lado e a página fica deslocada/cortada.
 xrandr --query > /tmp/xrandr-$USER.txt 2>&1
@@ -1145,6 +1169,26 @@ def main():
 if __name__ == "__main__":
     sys.exit(main())
 FIM_ESCPOS80_PY
+cat > /opt/totem/vnc.sh <<'FIM_VNC_SH'
+#!/bin/bash
+# Acesso remoto à tela do quiosque: x11vnc (só local, 127.0.0.1:5900) + noVNC no navegador (porta 6080).
+# A sessão do quiosque grava DISPLAY/XAUTHORITY em /run/user/<uid>/totem-tela; sem quiosque na tela, espera.
+SENHA=/etc/totem/vnc.pass
+while true; do
+  ARQ=/run/user/$(id -u quiosque 2>/dev/null)/totem-tela
+  TELA_DISPLAY=; TELA_XAUTH=
+  if [ -r "$ARQ" ]; then
+    # lê sem executar (o arquivo é do usuário quiosque) e só aceita formatos esperados
+    TELA_DISPLAY=$(sed -n 's/^TELA_DISPLAY=//p' "$ARQ" | head -1 | grep -E '^:[0-9]+(\.[0-9]+)?$')
+    TELA_XAUTH=$(sed -n 's/^TELA_XAUTH=//p' "$ARQ" | head -1 | grep -E '^/[A-Za-z0-9/._-]+$')
+    if [ -n "$TELA_DISPLAY" ] && [ -r "$TELA_XAUTH" ]; then
+      x11vnc -display "$TELA_DISPLAY" -auth "$TELA_XAUTH" -rfbauth "$SENHA" -rfbport 5900 -localhost \
+             -forever -shared -noxdamage -quiet -o /var/log/totem-vnc.log
+    fi
+  fi
+  sleep 5
+done
+FIM_VNC_SH
 chmod 755 /opt/totem/*.sh /opt/totem/agente.py
 
 # configuração (mantém identidade e senha se já existir)
@@ -1156,6 +1200,7 @@ mid = open("/etc/machine-id").read().strip()
 c.setdefault("totem_id", "totem-" + mid[:10])
 c.setdefault("chave", secrets.token_hex(16))
 c.setdefault("pin_sha256", pin)
+c.setdefault("vnc_senha", "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(8)))  # acesso remoto (máx. 8 no VNC)
 c.update(url=url, nome=nome, rotacao=rot, supabase_url=sburl, supabase_key=sbkey, usuario=usuario)
 if hosts:
     c["hosts_extra"] = [h.strip() for h in hosts.split(",") if h.strip()]
@@ -1307,6 +1352,42 @@ else
   info "Nenhuma impressora USB vista. Ver /var/lib/totem/impressora-diag.txt"
 fi
 echo "---- impressora (mande foto disto) ----"; tail -25 /var/lib/totem/impressora-diag.txt || true; echo "---------------------------------------"
+
+# acesso remoto pela Central: x11vnc (só local) + noVNC na porta 6080 (abre no navegador, senha do totem)
+info "Instalando o acesso remoto…"
+if apt-get install -y -qq x11vnc novnc websockify >/dev/null 2>&1; then
+  python3 -c "import json;print(json.load(open('$CFG'))['vnc_senha'])" | x11vnc -storepasswd - /etc/totem/vnc.pass >/dev/null 2>&1 \
+    || x11vnc -storepasswd "$(python3 -c "import json;print(json.load(open('$CFG'))['vnc_senha'])")" /etc/totem/vnc.pass >/dev/null 2>&1
+  chmod 600 /etc/totem/vnc.pass
+  cat > /etc/systemd/system/totem-vnc.service <<'EOT'
+[Unit]
+Description=Totem: tela do quiosque para acesso remoto (x11vnc, só local)
+After=display-manager.service
+[Service]
+ExecStart=/bin/bash /opt/totem/vnc.sh
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOT
+  cat > /etc/systemd/system/totem-novnc.service <<'EOT'
+[Unit]
+Description=Totem: acesso remoto pelo navegador (noVNC, porta 6080)
+After=totem-vnc.service
+[Service]
+ExecStart=/usr/bin/websockify --web /usr/share/novnc 6080 127.0.0.1:5900
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+EOT
+  systemctl daemon-reload
+  systemctl enable totem-vnc.service totem-novnc.service >/dev/null 2>&1
+  systemctl restart totem-vnc.service totem-novnc.service
+  ok "Acesso remoto: http://$(hostname -I | awk '{print $1}'):6080/vnc.html (senha na Central, só para quem edita)"
+else
+  info "Não consegui instalar x11vnc/novnc (sem internet?). O acesso remoto fica para a próxima atualização."
+fi
 
 # serviços
 cat > /etc/systemd/system/totem-autologin.service <<'EOT'

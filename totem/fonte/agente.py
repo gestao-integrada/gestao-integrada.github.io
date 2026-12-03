@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.6.0"
+VERSAO = "1.7.0"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -652,6 +652,7 @@ def coletar():
         mem[k] = int(v.split()[0])
     d = shutil.disk_usage("/")
     so = dict(l.split("=", 1) for l in ler("/etc/os-release").splitlines() if "=" in l)
+    rd = rede()
     return {
         "versao_agente": VERSAO,
         "hostname": socket.gethostname(),
@@ -666,7 +667,7 @@ def coletar():
         "disco_usado_gb": round(d.used / 1e9, 1),
         "temp_c": temperatura(),
         "uptime_min": int(float(ler("/proc/uptime", "0 0").split()[0]) // 60),
-        "rede": rede(),
+        "rede": rd,
         "modo": modo_atual(),
         "navegador": navegador_ativo(),
         "url_atual": URL_ATUAL.get("url"),
@@ -675,7 +676,27 @@ def coletar():
         "tela": ler("/tmp/xrandr-%s.txt" % CFG.get("usuario", "quiosque"))[:800] or None,
         "sessao_log": "\n".join(ler("/home/%s/sessao-quiosque.log" % CFG.get("usuario", "quiosque")).splitlines()[-15:]) or None,
         "impressora": impressora(),
+        "acesso": acesso_remoto(rd.get("ip")),
     }
+
+
+def acesso_remoto(ip):
+    """Link do noVNC do totem (rede local). A senha só aparece na Central para quem tem permissão de editar."""
+    ativo = subprocess.run(["systemctl", "is-active", "--quiet", "totem-novnc.service"]).returncode == 0
+    r = {"ativo": ativo, "tela": os.path.exists("/run/user/%s/totem-tela" % uid_quiosque())}
+    if ativo and ip:
+        r["url"] = "http://%s:6080/vnc.html?autoconnect=1&resize=scale&reconnect=1" % ip
+    if CFG.get("vnc_senha"):
+        r["senha"] = CFG["vnc_senha"]
+    return r
+
+
+def uid_quiosque():
+    try:
+        import pwd
+        return pwd.getpwnam(CFG.get("usuario", "quiosque")).pw_uid
+    except Exception:
+        return "x"
 
 
 # ---------------------------------------------------------------- Supabase

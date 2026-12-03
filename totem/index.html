@@ -139,6 +139,14 @@ function desenharLista(){
 }
 const ALERTA={"media-empty":"SEM PAPEL","media-empty-error":"SEM PAPEL","media-empty-warning":"SEM PAPEL","media-low":"Papel acabando","media-low-report":"Papel acabando","media-needed":"Sem papel",
   "offline-report":"Desligada / desconectada","offline":"Desligada / desconectada","door-open":"Tampa aberta","cover-open":"Tampa aberta","paused":"Pausada","other":"Erro"};
+function caixaAcesso(a){
+  if(!a)return '<div class="box"><h2>Acesso remoto</h2><div class="nota">Precisa do programa versão 1.7 ou mais nova (botão "Atualizar programa do totem").</div></div>';
+  if(!a.ativo||!a.url)return '<div class="box"><h2>Acesso remoto</h2><div class="nota">O acesso remoto não está rodando no totem (instalação sem internet?). Use "Atualizar programa do totem".</div></div>';
+  const senha=a.senha?`<span class="nota">Senha: <b id="vncSenha" style="font-family:monospace;letter-spacing:1px">${esc(a.senha)}</b> <button class="btn sm" onclick="navigator.clipboard.writeText(document.getElementById('vncSenha').textContent)">Copiar</button></span>`:'<span class="nota">A senha só aparece para quem tem permissão de editar.</span>';
+  return `<div class="box"><h2>Acesso remoto</h2>
+    <div class="acts"><a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">🖥️ Abrir a tela do totem</a> ${senha}</div>
+    <div class="nota" style="margin-top:6px">Abre a tela do quiosque no seu navegador (ver e tocar com o mouse). Funciona só em computador na mesma rede do totem. ${a.tela?"":"<b>Agora o totem não está no modo quiosque</b> (tela de login ou modo normal): a tela remota só aparece com o quiosque aberto."}</div></div>`;
+}
 function caixaImpressora(t,im){
   if(!im)return '<div class="box"><h2>Impressora</h2><div class="nota">O totem ainda não mandou dados da impressora (precisa do programa versão 1.4 ou mais nova: botão "Atualizar programa do totem").</div></div>';
   if(!im.cups)return '<div class="box"><h2>Impressora</h2><div class="nota">Serviço de impressão (CUPS) não encontrado no totem.</div></div>';
@@ -196,6 +204,7 @@ function desenharDetalhe(){
     <div class="nota">Página agora: ${u.url_atual?`<a href="${esc(u.url_atual)}" target="_blank" rel="noopener">${esc(u.titulo_atual||u.url_atual)}</a>`:"—"}</div>
   </div>
   ${caixaImpressora(t,u.impressora)}
+  ${caixaAcesso(u.acesso)}
   <div class="box"><h2>Uso nas últimas ${HORAS} h</h2>${grafico(D.serie)}</div>
   <div class="box"><h2>Comandos</h2>
     <div class="acts">
