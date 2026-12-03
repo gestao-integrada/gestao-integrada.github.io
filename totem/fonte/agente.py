@@ -4,9 +4,9 @@
 # - Põe a "porta de saída" com senha na página do quiosque (segurar 10 s em qualquer lugar da tela, ou Ctrl+Shift+F12).
 # - Recebe comandos da Central: recarregar, voltar ao quiosque, sair do quiosque, reiniciar.
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
-import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
+import hashlib, http.server, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.9.5"
+VERSAO = "1.10"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -150,6 +150,7 @@ function montar(){
    + 'button{font:600 22px system-ui,sans-serif;padding:14px 0;border-radius:10px;border:1px solid #d6dbe4;background:#f4f6fb;color:#0f172a}'
    + 'button.ok{background:#2563eb;color:#fff;border-color:#2563eb}.x{margin-top:10px;width:100%;font-size:16px}'
    + '.v{position:fixed;right:8px;bottom:6px;font:600 14px system-ui,sans-serif;color:#334155;background:rgba(255,255,255,.75);padding:2px 8px;border-radius:8px;pointer-events:none}'
+   + '@media print{.c,.v,.f{display:none!important}}'
    + '</style><div class="c"></div><div class="v">totem v__VERSAO__</div><div class="f"><div class="b"><div class="t">Sair do modo totem</div>'
    + '<div class="m">Digite a senha</div><div class="d"></div><div class="g"></div>'
    + '<button class="x">Cancelar</button></div></div>'
@@ -502,7 +503,7 @@ if (/\/totem\/imprimirvoucher\/?$/.test(P)) {
   function avisarAgente(){
     try {
       var v = JSON.parse(localStorage.getItem("voucherData") || "null");
-      if (v && window.__totemImp) window.__totemImp(JSON.stringify({evento: "voucher", v: {codigo: v.codigo, data: v.data, destino: v.destino, horario: v.horario, empresa: v.empresa}}));
+      if (v && window.__totemImp) window.__totemImp(JSON.stringify({evento: "voucher", v: {codigo: v.codigo, data: v.data, destino: v.destino, horario: v.horario, empresa: v.empresa, cpf: v.cpf, nome: v.nome}}));
       else resp = {};
     } catch(e) { resp = {}; }
   }
@@ -538,6 +539,8 @@ def host_permitido(url):
     if u.scheme not in ("http", "https"):
         return False  # file://, chrome://, view-source:, devtools:// (teclado físico) -> volta ao início
     h = (u.hostname or "").lower()
+    if h == "127.0.0.1" and u.port == OFF_PORTA:
+        return True   # tela de voucher provisório (sem internet) servida pelo agente
     base = (urllib.parse.urlsplit(CFG.get("url", "")).hostname or "").lower()
     lista = [base] + [x.strip().lower() for x in CFG.get("hosts_extra", []) if x.strip()]
     for p in lista:
@@ -586,7 +589,7 @@ class Aba(threading.Thread):
                         BLOQ[:] = [x for x in BLOQ if agora - x < 60] + [agora]
                         if len(BLOQ) <= 5:
                             evento("bloqueado", url, "fora do domínio do totem; voltou para o início")
-                            self.cmd("Page.navigate", {"url": CFG["url"]})
+                            self.cmd("Page.navigate", {"url": url_inicio()})
                         elif len(BLOQ) == 6:
                             evento("bloqueado", url, "muitos bloqueios em 1 min; parei de forçar (libere o site em Ajustes se for do totem)")
                 elif metodo == "Page.loadEventFired":
@@ -722,7 +725,7 @@ class Impressao:
                 EXTRAS.pop(i, None)
             p = ABAS.get(PRINCIPAL["id"])
             if p:
-                p.navegar(CFG["url"])
+                p.navegar(url_inicio())
         self.job, self.tentativa, self.prazo = None, 0, None
 
     def trabalhos(self):
@@ -783,6 +786,7 @@ class Impressao:
     def voucher(self, v):
         """Conta vouchers por data + destino + horário (Supabase, todos os totens; sem internet: conta local).
         Passou do limite da van -> a página imprime o aviso de VOUCHER EXTRA (só ônibus)."""
+        off_guardar_pessoa(v.get("cpf"), v.get("nome"))   # nome do CPF fica só no totem (para o modo sem internet)
         limite = int(CFG.get("limite_van", 18) or 0)
         linhas = [x.strip().lower() for x in CFG.get("linhas_van", []) if x.strip()]
         chave = "|".join(str(v.get(k) or "") for k in ("data", "destino", "horario"))
@@ -841,6 +845,370 @@ class Impressao:
 
 
 IMPRESSAO = Impressao()
+
+
+# ---------------------------------------------------------------- modo sem internet: voucher PROVISÓRIO
+# Sem internet o site da TFleet não abre. O agente serve uma tela de voucher local (127.0.0.1) com as listas guardadas
+# (empresas, gerências, rotas, horários) e os nomes dos CPFs já vistos; o voucher sai marcado PROVISÓRIO com código local
+# e fica numa fila. Quando a internet volta, cada voucher é enviado à TFleet do mesmo jeito que o site envia (POST api/voucher).
+OFF_PORTA = 8095
+OFF_ARQ = "/var/lib/totem/offline.json"
+OFF = {"online": True, "falhas": 0, "listas_em": 0}
+OFF_TRAVA = threading.Lock()
+
+
+def off_url():
+    return "http://127.0.0.1:%d/Totem/voucher" % OFF_PORTA
+
+
+def url_inicio():
+    """Tela inicial: o site da TFleet, ou a tela de voucher provisório quando está sem internet."""
+    if not OFF["online"] and CFG.get("offline_voucher", True):
+        return off_url()
+    return CFG["url"]
+
+
+def off_api():
+    u = CFG.get("url", "")
+    return urllib.parse.urljoin(u if u.endswith("/") else u + "/", "api/")
+
+
+def off_ler():
+    try:
+        d = json.load(open(OFF_ARQ))
+    except Exception:
+        d = {}
+    d.setdefault("listas", {})
+    d.setdefault("pessoas", {})
+    d.setdefault("fila", [])
+    d.setdefault("seq", 0)
+    return d
+
+
+def off_gravar(d):
+    tmp = OFF_ARQ + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, OFF_ARQ)
+
+
+def off_get(caminho):
+    req = urllib.request.Request(off_api() + caminho, headers={"User-Agent": "totem-agente"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        j = json.loads(r.read() or b"null")
+    return (j or {}).get("data") or []
+
+
+def off_atualizar_listas():
+    """Guarda as listas do formulário de voucher (lidas da mesma API que o site usa)."""
+    linhas = [x.get("linha") for x in off_get("linha4485/getAllLinhas") if x.get("linha")]
+    listas = {"linhas": linhas, "horarios": {}}
+    for l in linhas:
+        listas["horarios"][l] = [x.get("horarioVan") for x in off_get("horarios/getAllHorarios?linha=" + urllib.parse.quote(l))
+                                 if x.get("horarioVan")]
+    for chave, cam, campo in (("empresas", "empresaHydro/getAllEmpresas", "empresa"),
+                              ("gerencias", "voucher/getGerenciaExecutiva", "gerenciaExecutiva")):
+        try:
+            listas[chave] = [x.get(campo) for x in off_get(cam) if x.get(campo)]
+        except Exception as e:
+            log("offline lista", chave, e)
+    listas["em"] = agora_iso()
+    with OFF_TRAVA:
+        d = off_ler()
+        antigas = d["listas"]
+        for k in ("empresas", "gerencias"):
+            if not listas.get(k) and antigas.get(k):
+                listas[k] = antigas[k]
+        d["listas"] = listas
+        off_gravar(d)
+    OFF["listas_em"] = time.time()
+
+
+def off_guardar_pessoa(cpf, nome):
+    cpf = "".join(c for c in str(cpf or "") if c.isdigit())
+    nome = str(nome or "").strip()
+    if len(cpf) != 11 or not nome:
+        return
+    with OFF_TRAVA:
+        d = off_ler()
+        if d["pessoas"].get(cpf) != nome:
+            d["pessoas"][cpf] = nome[:120]
+            off_gravar(d)
+
+
+def off_novo_voucher(v):
+    campos = ("cpf", "nome", "empresa", "gerencia", "email", "data", "destino", "horario")
+    v = {k: str(v.get(k) or "").strip()[:150] for k in campos}
+    dig = "".join(c for c in v["cpf"] if c.isdigit())
+    if len(dig) != 11:
+        return {"success": False, "mensagem": "CPF inválido."}
+    for k, nome in (("nome", "o nome"), ("empresa", "a empresa"), ("data", "a data"), ("destino", "o destino"), ("horario", "o horário")):
+        if not v[k]:
+            return {"success": False, "mensagem": "Preencha %s." % nome}
+    if v["data"] < time.strftime("%Y-%m-%d"):
+        return {"success": False, "mensagem": "A data da viagem não pode ser no passado."}
+    v["cpf"] = "%s.%s.%s-%s" % (dig[:3], dig[3:6], dig[6:9], dig[9:])   # mesma máscara do site
+    with OFF_TRAVA:
+        d = off_ler()
+        d["seq"] += 1
+        cod = "P%s%04d" % (str(CFG.get("totem_id", "0"))[-4:].upper(), d["seq"])
+        d["fila"].append({"local": cod, "v": v, "estado": "pendente", "em": agora_iso()})
+        d["fila"] = d["fila"][-1000:]
+        d["pessoas"][dig] = v["nome"]
+        off_gravar(d)
+    evento("voucher_offline", detalhe="%s emitido SEM INTERNET (provisório): %s %s %s" % (cod, v["data"], v["destino"], v["horario"]))
+    return {"success": True, "data": cod}
+
+
+def off_enviar_fila():
+    """Manda à TFleet os vouchers feitos sem internet (mesmo formato do formulário do site)."""
+    with OFF_TRAVA:
+        pend = [x for x in off_ler()["fila"] if x.get("estado") == "pendente"]
+    for item in pend:
+        corpo = urllib.parse.urlencode(item["v"]).encode()
+        req = urllib.request.Request(off_api() + "voucher", data=corpo, method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                                              "X-Requested-With": "XMLHttpRequest", "User-Agent": "totem-agente"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                j = json.loads(r.read() or b"null") or {}
+        except urllib.error.HTTPError as e:
+            j = {"success": False, "mensagem": "HTTP %d" % e.code}
+        except Exception as e:
+            log("offline envio:", e)
+            return   # caiu a rede de novo: tenta depois
+        with OFF_TRAVA:
+            d = off_ler()
+            for x in d["fila"]:
+                if x["local"] == item["local"]:
+                    x["enviado_em"] = agora_iso()
+                    if j.get("success"):
+                        x["estado"], x["codigo"] = "enviado", str(j.get("data") or "")
+                    else:
+                        x["estado"], x["erro"] = "recusado", str(j.get("mensagem") or j)[:300]
+            off_gravar(d)
+        v = item["v"]
+        if j.get("success"):
+            evento("voucher_offline_enviado", detalhe="%s enviado à TFleet -> código %s (%s %s %s)" % (
+                item["local"], j.get("data"), v["data"], v["destino"], v["horario"]))
+            try:   # entra na contagem da van de todos os totens com o código real
+                rpc("totem_voucher", {"p_id": CFG["totem_id"], "p_chave": CFG["chave"], "p_codigo": str(j.get("data") or item["local"]),
+                                      "p_data": v["data"], "p_destino": v["destino"], "p_horario": v["horario"], "p_empresa": v["empresa"]})
+            except Exception:
+                pass
+        else:
+            evento("voucher_offline_recusado", detalhe="%s RECUSADO pela TFleet: %s (%s %s %s)" % (
+                item["local"], str(j.get("mensagem") or j)[:200], v["data"], v["destino"], v["horario"]))
+
+
+def off_resumo():
+    try:
+        d = off_ler()
+    except Exception:
+        return None
+    f = d["fila"]
+    return {"online": OFF["online"], "pendentes": len([x for x in f if x.get("estado") == "pendente"]),
+            "enviados": len([x for x in f if x.get("estado") == "enviado"]),
+            "recusados": len([x for x in f if x.get("estado") == "recusado"]),
+            "listas_em": d["listas"].get("em")}
+
+
+def off_url_aba():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/json/list" % CFG["cdp_porta"], timeout=3) as r:
+            for a in json.load(r):
+                if a.get("id") == PRINCIPAL["id"]:
+                    return a.get("url", "")
+    except Exception:
+        pass
+    return None
+
+
+def laco_offline():
+    """Vigia a internet (a própria API da TFleet) e troca entre o site e a tela de voucher provisório."""
+    while True:
+        try:
+            ok = True
+            try:
+                off_get("linha4485/getAllLinhas")
+            except Exception:
+                ok = False
+            if ok:
+                OFF["falhas"] = 0
+                if not OFF["online"]:
+                    OFF["online"] = True
+                    evento("internet_voltou")
+                    u = off_url_aba() or ""
+                    p = ABAS.get(PRINCIPAL["id"])
+                    if p and (u.startswith("http://127.0.0.1:%d" % OFF_PORTA) or u.startswith("chrome-error")):
+                        p.navegar(CFG["url"])
+                if time.time() - OFF["listas_em"] > 1800:
+                    off_atualizar_listas()
+                off_enviar_fila()
+            else:
+                OFF["falhas"] += 1
+                if OFF["online"] and OFF["falhas"] >= 2:
+                    OFF["online"] = False
+                    evento("sem_internet", detalhe="site da TFleet fora do ar ou sem rede: voucher provisório ligado")
+                if not OFF["online"] and CFG.get("offline_voucher", True) and modo_atual() == "quiosque":
+                    u = off_url_aba()
+                    base = (urllib.parse.urlsplit(CFG.get("url", "")).hostname or "").lower()
+                    if u is not None and not u.startswith("http://127.0.0.1:%d" % OFF_PORTA) and (
+                            u.startswith("chrome-error") or u in ("", "about:blank")
+                            or (urllib.parse.urlsplit(u).hostname or "").lower() == base):
+                        p = ABAS.get(PRINCIPAL["id"])
+                        if p:
+                            p.navegar(off_url())
+        except Exception as e:
+            log("offline:", e)
+        time.sleep(15)
+
+
+class OffHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def enviar(self, cod, corpo, tipo="application/json; charset=utf-8"):
+        b = corpo if isinstance(corpo, bytes) else (corpo if isinstance(corpo, str) else json.dumps(corpo)).encode()
+        self.send_response(cod)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path)
+        p = u.path.lower().rstrip("/")
+        if p in ("", "/totem", "/totem/voucher"):
+            return self.enviar(200, OFF_FORM_HTML, "text/html; charset=utf-8")
+        if p == "/totem/imprimirvoucher":
+            return self.enviar(200, OFF_RECIBO_HTML, "text/html; charset=utf-8")
+        if p == "/api/listas":
+            return self.enviar(200, off_ler()["listas"])
+        if p == "/api/pessoa":
+            cpf = "".join(c for c in urllib.parse.parse_qs(u.query).get("cpf", [""])[0] if c.isdigit())
+            return self.enviar(200, {"nome": off_ler()["pessoas"].get(cpf)})
+        if p == "/api/status":
+            return self.enviar(200, {"online": OFF["online"]})
+        self.enviar(404, {"erro": "não achei"})
+
+    def do_POST(self):
+        if urllib.parse.urlsplit(self.path).path.lower() != "/api/voucher":
+            return self.enviar(404, {"erro": "não achei"})
+        try:
+            n = min(int(self.headers.get("Content-Length") or 0), 20000)
+            v = json.loads(self.rfile.read(n) or b"{}")
+        except Exception:
+            return self.enviar(400, {"success": False, "mensagem": "Dados inválidos."})
+        self.enviar(200, off_novo_voucher(v))
+
+
+def servidor_offline():
+    try:
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", OFF_PORTA), OffHandler)
+        s.serve_forever()
+    except Exception as e:
+        log("servidor offline:", e)
+
+
+OFF_FORM_HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voucher provisório</title><style>
+body{margin:0;background:#eef2f7;font-family:system-ui,Arial,sans-serif;color:#0f172a}
+.top{background:#b45309;color:#fff;text-align:center;padding:18px 12px}.top b{display:block;font-size:30px}.top span{font-size:18px}
+form{max-width:760px;margin:22px auto;background:#fff;border-radius:18px;padding:24px;box-shadow:0 6px 24px rgba(0,0,0,.08)}
+label{display:block;font-weight:700;font-size:20px;margin:16px 0 6px}
+input,select{width:100%;box-sizing:border-box;font-size:24px;padding:12px;border:2px solid #cbd5e1;border-radius:12px;background:#fff;min-height:58px}
+input[readonly]{background:#f1f5f9}
+button{width:100%;margin-top:24px;padding:20px;font:800 26px system-ui;border:0;border-radius:14px;background:#2563eb;color:#fff}
+.nota{color:#475569;font-size:16px;margin-top:6px}.erro{color:#b91c1c;font-weight:700;font-size:20px;margin-top:14px;min-height:24px}
+</style></head><body>
+<div class="top"><b>SEM INTERNET</b><span>O voucher sai como PROVISÓRIO e é registrado no sistema quando a internet voltar.</span></div>
+<form id="form" autocomplete="off">
+<label for="cpf">CPF</label><input id="cpf" name="cpf" inputmode="numeric" maxlength="14" required>
+<label for="nome">Nome</label><input id="nome" name="nome" required><div class="nota" id="nomeNota"></div>
+<label for="empresa">Empresa</label><select id="empresa" name="empresa" required><option value="">Selecione</option></select>
+<label for="gerencia">Gerência</label><select id="gerencia" name="gerencia"><option value="">Selecione</option></select>
+<label for="email">E-mail (opcional)</label><input id="email" name="email" type="email">
+<label for="data">Data da viagem</label><input id="data" name="data" type="date" required>
+<label for="destino">Destino</label><select id="destino" name="destino" required><option value="">Selecione</option></select>
+<label for="horario">Horário</label><select id="horario" name="horario" required><option value="">Selecione</option></select>
+<div class="erro" id="erro"></div>
+<button type="submit">GERAR VOUCHER PROVISÓRIO</button>
+</form>
+<script>
+var L = {};
+function $(i){ return document.getElementById(i); }
+function opcoes(sel, lista){
+  sel.innerHTML = '<option value="">Selecione</option>';
+  (lista || []).forEach(function(t){ var o = document.createElement("option"); o.value = t; o.textContent = t; sel.appendChild(o); });
+}
+fetch("/api/listas").then(function(r){ return r.json(); }).then(function(d){
+  L = d || {};
+  opcoes($("empresa"), L.empresas); opcoes($("gerencia"), L.gerencias); opcoes($("destino"), L.linhas);
+  if (!L.linhas || !L.linhas.length) $("erro").textContent = "O totem ainda não guardou as rotas. Aguarde a internet voltar.";
+  if (!L.gerencias || !L.gerencias.length) $("gerencia").parentNode.removeChild($("gerencia")), document.querySelector('label[for=gerencia]').remove();
+});
+$("destino").addEventListener("change", function(){ opcoes($("horario"), (L.horarios || {})[$("destino").value]); });
+$("cpf").addEventListener("input", function(){
+  var d = this.value.replace(/\D/g, "").slice(0, 11), m = d;
+  if (d.length > 9) m = d.slice(0,3)+"."+d.slice(3,6)+"."+d.slice(6,9)+"-"+d.slice(9);
+  else if (d.length > 6) m = d.slice(0,3)+"."+d.slice(3,6)+"."+d.slice(6);
+  else if (d.length > 3) m = d.slice(0,3)+"."+d.slice(3);
+  if (m !== this.value) this.value = m;
+  if (d.length === 11) fetch("/api/pessoa?cpf=" + d).then(function(r){ return r.json(); }).then(function(p){
+    if (p && p.nome) { $("nome").value = p.nome; $("nomeNota").textContent = "Nome encontrado nos vouchers anteriores deste totem."; }
+    else $("nomeNota").textContent = "CPF não visto antes neste totem: digite o nome completo.";
+  });
+});
+$("form").addEventListener("submit", function(e){
+  e.preventDefault();
+  $("erro").textContent = "";
+  var v = {}; ["cpf","nome","empresa","gerencia","email","data","destino","horario"].forEach(function(k){ v[k] = $(k) ? $(k).value : ""; });
+  fetch("/api/voucher", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(v)})
+    .then(function(r){ return r.json(); }).then(function(r){
+      if (!r.success) { $("erro").textContent = r.mensagem || "Não foi possível gerar o voucher."; return; }
+      v.codigo = r.data; v.timestamp = new Date().toLocaleString("pt-BR"); v.provisorio = true;
+      localStorage.setItem("voucherData", JSON.stringify(v));
+      window.open("imprimirVoucher", "_blank");
+    }).catch(function(){ $("erro").textContent = "Erro no totem. Tente de novo."; });
+});
+setInterval(function(){ fetch("/api/status").then(function(r){ return r.json(); }).then(function(s){
+  if (s.online) document.querySelector(".top span").textContent = "A internet voltou. A tela normal abre em instantes.";
+}).catch(function(){}); }, 5000);
+</script></body></html>"""
+
+OFF_RECIBO_HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Voucher provisório</title><style>
+@page{margin:0}body{margin:0;background:#fff;color:#000;font-family:Arial,sans-serif}
+.receipt{width:300px;margin:0 auto;padding:8px 4px}.center{text-align:center}
+.receipt-header h2{margin:0;font-size:22px}.receipt-header p{margin:2px 0 0;font-size:14px}
+.prov{border:4px dashed #000;margin:8px 0;padding:6px;text-align:center}.prov b{display:block;font-size:28px;font-weight:900}
+.prov span{font-size:13px;font-weight:700}
+hr{border:0;border-top:2px solid #000;margin:8px 0}.lab{font-size:12px}.cod{font-size:30px;font-weight:900;letter-spacing:2px}
+.highlight{border:2px solid #000;padding:6px;margin:8px 0;text-align:center}.dest{font-size:22px;font-weight:900}.hor{font-size:26px;font-weight:900}
+.l{display:flex;justify-content:space-between;font-size:14px;margin:3px 0}.l b{text-align:right;max-width:190px}
+.rod{font-size:11px;text-align:center;margin-top:8px}
+</style></head><body><div class="receipt">
+<div class="receipt-header center"><h2>SISTEMA TOTEM</h2><p>Voucher de Viagem</p></div>
+<div class="prov"><b>PROVISÓRIO</b><span>Emitido sem internet. Será registrado no sistema quando a conexão voltar.</span></div>
+<hr><div class="center"><div class="lab">Código provisório</div><div class="cod" id="cod">-</div></div>
+<div class="highlight"><div class="dest" id="dest">-</div><div class="hor" id="hor">-</div><div id="dat">-</div></div>
+<div class="l"><span>Nome</span><b id="nome">-</b></div>
+<div class="l"><span>CPF</span><b id="cpf">-</b></div>
+<div class="l"><span>Empresa</span><b id="emp">-</b></div>
+<div class="l"><span>Emissão</span><b id="ts">-</b></div>
+<div class="rod">Apresente este comprovante no embarque.</div>
+</div><script>
+document.addEventListener("DOMContentLoaded", function(){
+  var v = {}; try { v = JSON.parse(localStorage.getItem("voucherData") || "{}") || {}; } catch(e) {}
+  function p(i, t){ document.getElementById(i).textContent = t || "-"; }
+  var d = (v.data || "").split("-");
+  p("cod", v.codigo); p("dest", v.destino); p("hor", v.horario); p("dat", d.length === 3 ? d[2] + "/" + d[1] + "/" + d[0] : v.data);
+  p("nome", v.nome); p("cpf", (v.cpf || "").replace(/^(\d{3})\.\d{3}\.\d{3}/, "$1.***.***")); p("emp", v.empresa); p("ts", v.timestamp);
+  setTimeout(function(){ window.print(); }, 1000);
+});
+</script></body></html>"""
 
 
 def fechar_aba(i):
@@ -1132,6 +1500,7 @@ def coletar():
         "sessao_log": "\n".join(ler("/home/%s/sessao-quiosque.log" % CFG.get("usuario", "quiosque")).splitlines()[-15:]) or None,
         "impressora": impressora(),
         "acesso": acesso_remoto(rd.get("ip")),
+        "offline": off_resumo(),
     }
 
 
@@ -1186,7 +1555,7 @@ def executar(c):
     evento("comando", detalhe="%s (pedido por %s)" % (acao, c.get("por") or "Central"))
     if acao == "recarregar":
         for a in list(ABAS.values()):
-            a.navegar(CFG["url"])
+            a.navegar(url_inicio())
     elif acao == "sair_quiosque":
         sair_quiosque("comando da Central")
     elif acao == "voltar_quiosque":
@@ -1304,6 +1673,9 @@ def main():
     os.makedirs(os.path.dirname(FILA_ARQ), exist_ok=True)
     evento("agente_iniciou", detalhe="versão %s" % VERSAO)
     threading.Thread(target=laco_navegador, daemon=True).start()
+    if CFG.get("offline_voucher", True):
+        threading.Thread(target=servidor_offline, daemon=True).start()
+        threading.Thread(target=laco_offline, daemon=True).start()
     if CFG.get("perguntar_impressao", True):
         threading.Thread(target=IMPRESSAO.laco, daemon=True).start()
     if CFG.get("auto_atualizar", True):
