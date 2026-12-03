@@ -10,7 +10,7 @@
 #  1. Cria o usuário "quiosque" (sem senha, sem sudo) que entra sozinho ao ligar.
 #  2. Esse usuário abre só o Chrome em tela cheia no link do totem (sem barra, sem atalhos, sem trocar de tela),
 #     com teclado na tela (letras e números) quando o passageiro toca num campo (CPF, nome, e-mail).
-#  3. Para sair: segurar 10 s no canto superior esquerdo -> teclado de senha -> volta para a tela de login
+#  3. Para sair: segurar 10 s em qualquer lugar da tela -> teclado de senha -> volta para a tela de login
 #     normal do Ubuntu (o técnico entra com o usuário dele). Ao reiniciar, volta sozinho ao quiosque.
 #  4. Serviço totem-agente: manda hardware (CPU, RAM, disco, temperatura, rede, uptime) e o log das páginas
 #     abertas para o Supabase do Monitor, e recebe comandos da Central (recarregar, reiniciar, voltar ao quiosque).
@@ -103,7 +103,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 #!/usr/bin/env python3
 # Agente do totem (Gestão Integrada).
 # - Envia hardware (CPU, RAM, disco, temperatura, rede, uptime) e o log de páginas abertas ao Supabase.
-# - Põe a "porta de saída" com senha na página do quiosque (segurar 10 s no canto superior esquerdo, ou Ctrl+Shift+F12).
+# - Põe a "porta de saída" com senha na página do quiosque (segurar 10 s em qualquer lugar da tela, ou Ctrl+Shift+F12).
 # - Recebe comandos da Central: recarregar, voltar ao quiosque, sair do quiosque, reiniciar.
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
@@ -234,7 +234,7 @@ function montar(){
   pai.appendChild(host);
   raiz = host.attachShadow({mode:"closed"});
   raiz.innerHTML = '<style>'
-   + '.c{position:fixed;left:0;top:0;width:110px;height:110px;background:transparent;-webkit-tap-highlight-color:transparent;touch-action:none;border-radius:0 0 60px 0}'
+   + '.c{position:fixed;left:0;top:0;height:8px;width:0;background:#2563eb;pointer-events:none;transition:width .15s linear}'
    + '.f{position:fixed;inset:0;background:rgba(15,23,42,.72);display:none;align-items:center;justify-content:center;font:18px system-ui,sans-serif}'
    + '.b{background:#fff;border-radius:16px;padding:20px;width:300px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}'
    + '.t{font-weight:700;color:#0f172a;margin-bottom:6px}.m{color:#5b6678;font-size:14px;min-height:20px;margin:6px 0}'
@@ -251,19 +251,22 @@ function montar(){
     b.addEventListener("click", function(ev){ ev.stopPropagation(); tecla(k); }); g.appendChild(b);
   });
   raiz.querySelector(".x").addEventListener("click", fechar);
-  // segurar 10 s no canto superior esquerdo abre a senha (o anel azul mostra o tempo)
-  var c = raiz.querySelector(".c"), segT = null, ini = 0, animT = null;
-  function soltar(){ clearTimeout(segT); clearInterval(animT); segT = null; c.style.boxShadow = "none"; }
-  c.addEventListener("pointerdown", function(ev){
-    ev.preventDefault(); ev.stopPropagation(); soltar(); ini = Date.now();
+  // segurar 10 s em QUALQUER lugar da tela abre a senha (barra azul no topo mostra o tempo depois de 2 s)
+  var c = raiz.querySelector(".c"), segT = null, ini = 0, animT = null, x0 = 0, y0 = 0;
+  function soltar(){ clearTimeout(segT); clearInterval(animT); segT = null; c.style.width = "0"; }
+  document.addEventListener("pointerdown", function(ev){
+    if (aberto) return;
+    soltar(); ini = Date.now(); x0 = ev.clientX; y0 = ev.clientY;
     animT = setInterval(function(){
-      var p = Math.min(1, (Date.now() - ini) / 10000);
-      c.style.boxShadow = "inset 0 0 0 " + Math.round(4 + p * 46) + "px rgba(37,99,235," + (0.15 + p * 0.5).toFixed(2) + ")";
-    }, 200);
+      var d = Date.now() - ini;
+      c.style.width = d < 2000 ? "0" : Math.min(100, d / 100) + "%";
+    }, 150);
     segT = setTimeout(function(){ soltar(); abrir(); }, 10000);
-  });
-  ["pointerup","pointercancel","pointerleave"].forEach(function(n){ c.addEventListener(n, soltar); });
-  c.addEventListener("contextmenu", function(ev){ ev.preventDefault(); });
+  }, true);
+  document.addEventListener("pointermove", function(ev){
+    if (segT && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 40) soltar();
+  }, true);
+  ["pointerup","pointercancel"].forEach(function(n){ document.addEventListener(n, soltar, true); });
 }
 function el(s){ return raiz.querySelector(s); }
 function mostrar(){ el(".d").textContent = digitos.replace(/./g, "●"); }
@@ -758,7 +761,7 @@ FIM_AGENTE_PY
 cat > /opt/totem/sessao.sh <<'FIM_SESSAO_SH'
 #!/bin/bash
 # Sessão do quiosque (usuário "quiosque", Xorg): tela cheia só com a página do totem.
-# Sem barra, sem atalhos, sem troca de terminal. Para sair: segurar 10 s no canto superior esquerdo + senha.
+# Sem barra, sem atalhos, sem troca de terminal. Para sair: segurar 10 s em qualquer lugar da tela + senha.
 exec >>"$HOME/sessao-quiosque.log" 2>&1
 echo "== $(date) sessão iniciada"
 . /etc/totem/sessao.conf            # URL, ROTACAO, PORTA (o agente mantém este arquivo)
@@ -938,7 +941,7 @@ ok "Serviços ligados"
 
 echo
 ok "INSTALADO. Reinicie para entrar no modo quiosque:  sudo reboot"
-echo "   Sair do quiosque: segurar 10 s no canto SUPERIOR ESQUERDO da tela (ou Ctrl+Shift+F12) -> senha."
+echo "   Sair do quiosque: segurar o dedo 10 s em qualquer lugar da tela (ou Ctrl+Shift+F12) -> senha."
 echo "   No modo normal use o Firefox: o Chrome deste computador fica travado (sem DevTools/configurações)."
 echo "   Voltar ao quiosque: reiniciar, ou no modo normal abrir o app 'Voltar ao modo quiosque'."
 echo "   Desfazer tudo: sudo bash $0 --remover"

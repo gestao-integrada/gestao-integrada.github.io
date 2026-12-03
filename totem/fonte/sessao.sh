@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sessão do quiosque (usuário "quiosque", Xorg): tela cheia só com a página do totem.
-# Sem barra, sem atalhos, sem troca de terminal. Para sair: segurar 10 s no canto superior esquerdo + senha.
+# Sem barra, sem atalhos, sem troca de terminal. Para sair: segurar 10 s em qualquer lugar da tela + senha.
 exec >>"$HOME/sessao-quiosque.log" 2>&1
 echo "== $(date) sessão iniciada"
 . /etc/totem/sessao.conf            # URL, ROTACAO, PORTA (o agente mantém este arquivo)
