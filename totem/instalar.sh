@@ -109,7 +109,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.8.2"
+VERSAO = "1.8.3"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -325,6 +325,8 @@ window.addEventListener("keydown", function(e){
   }
 }, true);
 window.addEventListener("contextmenu", function(e){ e.preventDefault(); }, true);
+// impressão: quando a página imprime (voucher), avisa o agente para perguntar se a etiqueta saiu
+window.addEventListener("afterprint", function(){ try { window.__totemImp(JSON.stringify({evento: "impresso", url: location.href})); } catch(e) {} });
 })();
 """
 
@@ -656,9 +658,16 @@ class Impressao:
 
     def resposta(self, payload):
         try:
-            r = json.loads(payload).get("r", "")
+            d = json.loads(payload)
         except Exception:
-            r = ""
+            d = {}
+        if d.get("evento") == "impresso":     # a página acabou de imprimir
+            time.sleep(2)                       # dá tempo do CUPS registrar o trabalho
+            t = self.trabalhos()
+            if t:
+                self.ultimo = max(max(t)[0], self.ultimo or 0)
+            return self.novo_trabalho(max(t)[1] if t else "pagina")
+        r = d.get("r", "")
         with self.trava:
             if not self.job:
                 return self.fechar(False)
@@ -687,16 +696,14 @@ class Impressao:
         while True:
             try:
                 t = self.trabalhos()
-                if t:
-                    maior = max(t)
-                    if self.ultimo is None:
-                        self.ultimo = maior[0]
-                    else:
-                        for n, nome in sorted(t):
-                            if n > self.ultimo:
-                                self.ultimo = n
-                                if nome not in self.ignorar and modo_atual() == "quiosque":
-                                    self.novo_trabalho(nome)
+                if self.ultimo is None:
+                    self.ultimo = max(t)[0] if t else 0
+                elif t:
+                    for n, nome in sorted(t):
+                        if n > self.ultimo:
+                            self.ultimo = n
+                            if nome not in self.ignorar and modo_atual() == "quiosque":
+                                self.novo_trabalho(nome)
                 if self.prazo and time.time() > self.prazo:   # ninguém respondeu: volta ao início
                     with self.trava:
                         self.fechar(True)
