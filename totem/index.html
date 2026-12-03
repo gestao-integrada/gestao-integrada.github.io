@@ -62,6 +62,7 @@ svg.gr{width:100%;height:110px;display:block}
 <div id="vApp" class="hidden">
   <header>
     <h1>Totens em modo quiosque <span class="sub" id="atual"></span></h1>
+    <label class="sub" style="opacity:1">Totem: <select id="selTotem" style="border-radius:8px;padding:3px 6px;color:var(--ink)"></select></label>
     <button class="btn sm" id="bAtualizar">Atualizar</button>
     <button class="btn sm" id="bSair">Sair</button>
   </header>
@@ -79,7 +80,7 @@ const MODO={quiosque:["Quiosque","#16a34a"],normal:["Modo normal","#ea580c"],log
 const TIPO={sem_internet:"Sem internet (voucher provisório)",internet_voltou:"Internet voltou",voucher_offline:"Voucher provisório emitido",voucher_offline_enviado:"Voucher provisório enviado à TFleet",voucher_offline_recusado:"Voucher provisório RECUSADO pela TFleet",voucher_offline_divergente:"Voucher provisório com NÚMERO DIFERENTE na TFleet",pagina:"Página aberta",bloqueado:"Bloqueado (fora do site)",pin_errado:"Senha errada",pin_bloqueado:"Senha bloqueada 5 min",
   saida_quiosque:"Saiu do quiosque",volta_quiosque:"Voltou ao quiosque",comando:"Comando executado",agente_iniciou:"Agente iniciou (ligou/reiniciou)",
   painel:"Ação pela Central",url_inicial:"Link inicial trocado",impressora:"Impressora mudou de estado",aba_fechada:"Janela extra fechada",teclado:"Teclado na tela",politica_ajustada:"Trava do navegador ajustada",
-  impressao:"Voucher impresso",impressao_ok:"Passageiro confirmou a etiqueta",impressao_falhou:"Etiqueta não saiu (reimprimiu)",terminal:"Terminal do técnico",atualizando:"Atualizando programa",voucher:"Voucher (contagem da van)"};
+  impressao:"Voucher impresso",impressao_ok:"Passageiro confirmou que a etiqueta saiu",impressao_falhou:"Etiqueta não saiu (reimprimiu)",terminal:"Terminal do técnico",atualizando:"Atualizando programa",voucher:"Voucher (contagem da van)",protecao:"Proteção automática (temperatura/memória/CPU)"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},
@@ -88,7 +89,7 @@ const dh=s=>s?new Date(s).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",
 const minDesde=s=>s?Math.round((Date.now()-new Date(s))/60000):null;
 const idade=m=>m==null?"nunca":m<1?"agora":m<60?m+" min atrás":m<1440?Math.floor(m/60)+" h atrás":Math.floor(m/1440)+" dias atrás";
 const upt=m=>m==null?"—":m<60?m+" min":m<1440?Math.floor(m/60)+" h "+(m%60)+" min":Math.floor(m/1440)+" d "+Math.floor(m%1440/60)+" h";
-let TOKEN=null, D=null, SEL=ls.get("tf_totem_sel"), TIMER=null, HORAS=24, EDITA=false;
+let TOKEN=null, D=null, SEL=ls.get("tf_totem_sel"), TIMER=null, HORAS=24, EDITA=false, EV_TODOS=false;
 
 async function rpc(fn,body){
   const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
@@ -117,10 +118,11 @@ function entrar(tk){
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TOKEN)carregar()});
 
 async function carregar(){
-  try{D=await rpc("totem_painel",{p_token:TOKEN,p_totem:SEL,p_horas:HORAS})}
+  try{D=await rpc("totem_painel",{p_token:TOKEN,p_totem:SEL,p_horas:HORAS});
+    if(EV_TODOS){const T=await rpc("totem_painel",{p_token:TOKEN,p_totem:null,p_horas:HORAS});D.eventos=T.eventos}}
   catch(err){$("atual").textContent="· erro: "+err.message;return}
   EDITA=!!D.edita;
-  if(!SEL&&D.totens.length){SEL=D.totens[0].id;return carregar()}
+  if((!SEL||!D.totens.some(t=>t.id===SEL))&&D.totens.length){SEL=D.totens[0].id;return carregar()}
   $("atual").textContent="· atualizado "+dh(D.agora).slice(-8)+" (a cada "+ATUALIZA_S+" s)";
   desenharLista();desenharDetalhe();
 }
@@ -131,11 +133,15 @@ function situacao(t){
 }
 function desenharLista(){
   if(!D.totens.length){$("totens").innerHTML='<div class="box">Nenhum totem enviou dados ainda. Instale o agente no totem (totem/instalar.sh) e espere 1 minuto.</div>';return}
+  $("selTotem").innerHTML=D.totens.map(t=>`<option value="${esc(t.id)}"${t.id===SEL?" selected":""}>${esc(t.nome||t.id)}</option>`).join("");
+  $("selTotem").onchange=e=>{SEL=e.target.value;ls.set("tf_totem_sel",SEL);carregar()};
   $("totens").innerHTML=D.totens.map(t=>{const s=situacao(t),u=t.ultimo||{};
     return `<button class="tc${t.id===SEL?" on":""}" data-id="${esc(t.id)}" style="border-left-color:${s.cor}">
       <b>${esc(t.nome||t.id)}</b> <span class="tag" style="background:${s.cor}">${esc(s.txt)}</span>
       <div class="l">Visto ${esc(idade(s.m))} · CPU ${u.cpu_pct??"—"}% · ${u.temp_c??"—"} °C</div>
-      <div class="l">${esc(u.url_atual||u.url_inicial||"")}</div></button>`}).join("");
+      <div class="l">${esc(u.url_atual||u.url_inicial||"")}</div></button>`}).join("")
+    +`<div class="tc" style="border-left-color:#cbd5e1;cursor:default"><b>+ Novo totem</b><div class="nota" style="white-space:normal">Não precisa cadastrar aqui: instale o programa no totem novo
+      (<code>sudo bash instalar.sh --nome "Totem 02"</code>) e ele aparece nesta lista sozinho em 1 minuto. Clique num totem para ver os dados, comandos e eventos dele.</div></div>`;
   $("totens").querySelectorAll(".tc").forEach(b=>b.onclick=()=>{SEL=b.dataset.id;ls.set("tf_totem_sel",SEL);carregar()});
 }
 const ALERTA={"media-empty":"SEM PAPEL","media-empty-error":"SEM PAPEL","media-empty-warning":"SEM PAPEL","media-low":"Papel acabando","media-low-report":"Papel acabando","media-needed":"Sem papel",
@@ -148,22 +154,36 @@ function caixaAcesso(a){
     <div class="acts"><a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">🖥️ Abrir a tela do totem</a> ${senha}</div>
     <div class="nota" style="margin-top:6px">Abre a tela do quiosque no seu navegador (ver e tocar com o mouse). Funciona só em computador na mesma rede do totem. ${a.tela?"":"<b>Agora o totem não está no modo quiosque</b> (tela de login ou modo normal): a tela remota só aparece com o quiosque aberto."}</div></div>`;
 }
+function caixaOffline(o){
+  if(!o)return "";
+  const rec=D.eventos.filter(e=>e.tipo==="voucher_offline_recusado"||e.tipo==="voucher_offline_divergente").slice(0,5);
+  return `<div class="box"><h2>Internet e vouchers provisórios <span class="tag" style="background:${o.online?"#16a34a":"#dc2626"}">${o.online?"Com internet":"SEM INTERNET"}</span></h2>
+    <div class="kpis">
+      ${kpi("Esperando internet para enviar",o.pendentes,o.pendentes?"atn":"")}
+      ${kpi("Enviados e aceitos pela TFleet",o.enviados)}
+      ${kpi("Recusados pela TFleet",o.recusados,o.recusados?"ruim":"")}
+    </div>
+    <div class="nota" style="margin-top:6px">Sem internet, o totem imprime o voucher como <b>PROVISÓRIO</b> e guarda numa fila. Quando a internet volta, ele envia cada um à TFleet.
+      <b>Recusado</b> = a TFleet não aceitou o envio (ex.: CPF sem cadastro, data passada ou dados faltando): o passageiro ficou com o papel, mas o voucher não existe no sistema da TFleet.${rec.length?" Últimos:":""}</div>
+    ${rec.length?`<ul class="nota" style="margin:4px 0 0 18px">${rec.map(e=>`<li>${dh(e.ts)} · ${esc(e.detalhe||"")}</li>`).join("")}</ul>`:""}
+  </div>`;
+}
 function caixaImpressora(t,im){
   if(!im)return '<div class="box"><h2>Impressora</h2><div class="nota">O totem ainda não mandou dados da impressora (precisa do programa versão 1.4 ou mais nova: botão "Atualizar programa do totem").</div></div>';
   if(!im.cups)return '<div class="box"><h2>Impressora</h2><div class="nota">Serviço de impressão (CUPS) não encontrado no totem.</div></div>';
   const f=(im.filas||[]).find(x=>x.nome===im.padrao)||(im.filas||[])[0];
-  const al=f&&f.alertas?f.alertas.split(/[ ,]+/).filter(Boolean).map(a=>ALERTA[a]||a).join(", "):"";
+  const al=f&&f.alertas?f.alertas.split(/[ ,]+/).filter(a=>a&&a!=="none"&&a!=="-").map(a=>ALERTA[a]||a).join(", "):"";
+  const EST={pronta:"Pronta para imprimir",imprimindo:"Imprimindo",parada:"PARADA (não imprime)"};
   const ruim=!f||f.estado==="parada"||/SEM PAPEL|Desligada|Tampa|Erro|Sem papel/.test(al);
   const base=+(t.cfg.papel_base||0), usados=Math.max(0,(im.impressoes_total||0)-base), cap=+(t.cfg.etiquetas_por_rolo||0);
   const resta=cap?Math.max(0,cap-usados):null, pct=cap?Math.round(100*resta/cap):null;
   const dis=EDITA?"":" disabled";
   return `<div class="box"><h2>Impressora ${f?`<span class="tag" style="background:${ruim?"#dc2626":al?"#ea580c":"#16a34a"}">${ruim?"Com problema":al?"Atenção":"OK"}</span>`:'<span class="tag" style="background:#64748b">Não configurada</span>'}</h2>
     <div class="kpis">
-      ${kpi("Fila padrão",esc(im.padrao||"nenhuma"))}
-      ${kpi("Situação",f?esc(f.estado)+(al?" · "+esc(al):""):"—",ruim?"ruim":al?"atn":"")}
+      ${kpi("Situação",f?esc(EST[f.estado]||f.estado)+(al?" · "+esc(al):""):"—",ruim?"ruim":al?"atn":"")}
       ${kpi("Impressões hoje",im.impressoes_hoje??"—")}
-      ${kpi("Impressões no rolo atual",usados+(cap?" de "+cap:""),pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
-      ${kpi("Faltam no rolo",pct==null?"defina o rolo":resta+" etiquetas ("+pct+"%)",pct!=null&&pct<15?"ruim":pct!=null&&pct<30?"atn":"")}
+      ${kpi("Etiquetas que ainda cabem no rolo",pct==null?"informe o rolo":resta+" <small style='font-size:12px'>("+pct+"%)</small>",avisoPapel(t,resta,cap))}
+      ${kpi("Já usadas neste rolo",usados+(cap?" de "+cap:""))}
       ${kpi("Total desde a instalação",(im.impressoes_total??0)+" ("+(im.paginas_total??0)+" pág.)")}
     </div>
     <div class="nota" style="margin-top:8px">Dispositivo: ${esc(f&&f.dispositivo||"—")} · USB: ${esc((im.usb||[]).join(" | ")||"nenhuma impressora USB vista")} · última impressão ${dh(im.ultima_impressao)}${t.cfg.papel_trocado_em?" · rolo trocado "+dh(t.cfg.papel_trocado_em):""}</div>
@@ -171,10 +191,15 @@ function caixaImpressora(t,im){
       <button class="btn sm" data-a="teste_impressao"${dis}>Imprimir teste</button>
       <button class="btn sm" data-a="teste_van"${dis}>Testar aviso de van lotada</button>
       <label class="nota">Etiquetas por rolo <input id="cRolo" type="number" min="1" style="width:90px;border:1px solid var(--line);border-radius:8px;padding:4px 6px" value="${cap||""}"></label>
-      <button class="btn sm" data-c="rolo"${dis}>Salvar</button></div>
+      <button class="btn sm" data-c="rolo"${dis}>Salvar</button>
+      <label class="nota">Avisar quando faltarem <input id="cPapelAl" type="number" min="1" style="width:80px;border:1px solid var(--line);border-radius:8px;padding:4px 6px" value="${t.cfg.papel_alerta||""}" placeholder="${PAPEL_ALERTA_PADRAO}"> etiquetas</label>
+      <button class="btn sm" data-c="papel_alerta"${dis}>Salvar</button></div>
+    <div class="nota" style="margin-top:6px">Quem recebe o aviso de papel acabando é configurado na <a href="../eventos/">Central de eventos</a> (tipo "Totem: papel acabando").</div>
     <div class="nota" style="margin-top:6px">"Sem papel" só aparece se o driver da impressora informar ao Ubuntu; a estimativa do rolo vale sempre (contagem de impressões).</div>
   </div>`;
 }
+const PAPEL_ALERTA_PADRAO=50;
+function avisoPapel(t,resta,cap){if(resta==null||!cap)return "";const lim=+(t.cfg.papel_alerta||PAPEL_ALERTA_PADRAO);return resta<=lim?"ruim":resta<=lim*2?"atn":""}
 function kpi(nome,val,cls){return `<div class="kpi ${cls||""}"><b>${val}</b><span>${nome}</span></div>`}
 function grafico(serie){
   if(!serie||serie.length<2)return '<div class="nota">Gráfico aparece depois de alguns minutos de dados.</div>';
@@ -202,9 +227,10 @@ function desenharDetalhe(){
       ${kpi("Ligado há",upt(u.uptime_min))}
       ${kpi("Rede "+esc(r.tipo==="wifi"?"Wi-Fi "+(r.ssid||""):r.tipo||"—"),r.tipo==="wifi"?(r.sinal_pct??"—")+"% sinal":esc(r.ip||"—"),r.tipo==="sem_rede"?"ruim":r.sinal_pct<40?"atn":"")}
     </div>
-    <div class="nota" style="margin-top:8px">IP ${esc(r.ip||"—")} · ${esc(r.interface||"")} · ↓${r.rx_mb??"—"} MB ↑${r.tx_mb??"—"} MB desde que ligou · ${esc(u.so||"")} · ${esc(u.cpu_modelo||"")} · navegador ${esc(u.navegador||"fechado")} · agente ${esc(u.versao_agente||"")}${u.offline?` · <b style="color:${u.offline.online?"inherit":"#b91c1c"}">${u.offline.online?"internet ok":"SEM INTERNET (voucher provisório)"}</b> · provisórios: ${u.offline.pendentes} na fila, ${u.offline.enviados} enviados${u.offline.recusados?`, <b style="color:#b91c1c">${u.offline.recusados} recusados</b>`:""}`:""}</div>
+    <div class="nota" style="margin-top:8px">IP ${esc(r.ip||"—")} · ${esc(r.interface||"")} · ↓${r.rx_mb??"—"} MB ↑${r.tx_mb??"—"} MB desde que ligou · ${esc(u.so||"")} · ${esc(u.cpu_modelo||"")} · navegador ${esc(u.navegador||"fechado")} · versão do programa ${esc(u.versao_agente||"")}</div>
     <div class="nota">Página agora: ${u.url_atual?`<a href="${esc(u.url_atual)}" target="_blank" rel="noopener">${esc(u.titulo_atual||u.url_atual)}</a>`:"—"}</div>
   </div>
+  ${caixaOffline(u.offline)}
   ${caixaImpressora(t,u.impressora)}
   ${caixaAcesso(u.acesso)}
   <div class="box"><h2>Uso nas últimas ${HORAS} h</h2>${grafico(D.serie)}</div>
@@ -222,37 +248,42 @@ function desenharDetalhe(){
     <div class="cfg">
       <label>Nome</label><input id="cNome" value="${esc(t.nome||"")}"><button class="btn sm" data-c="nome"${dis}>Salvar</button>
       <label>Link do totem</label><input id="cUrl" value="${esc(t.cfg.url||u.url_inicial||"")}"><button class="btn sm" data-c="url"${dis}>Salvar</button>
-      <label>Outros sites liberados</label><input id="cHosts" placeholder="ex.: login.site.com, *.dominio.com" value="${esc((t.cfg.hosts_extra||[]).join(", "))}"><button class="btn sm" data-c="hosts"${dis}>Salvar</button>
       <label>Teclado na tela</label><label style="color:var(--ink)"><input type="checkbox" id="cTec"${t.cfg.teclado===false?"":" checked"}${dis}> aparece ao tocar num campo (CPF, nome, e-mail)</label><span></span>
-      <label>Senha de saída</label><input id="cSenha" type="password" inputmode="numeric" placeholder="${t.tem_senha_propria?"senha própria definida":"padrão do sistema"} · só números, 4 a 12"><button class="btn sm" data-c="senha"${dis}>Trocar</button>
+      <label>Senha de saída</label><input id="cSenha" type="password" inputmode="numeric" placeholder="${t.tem_senha_propria?"senha própria definida":"usando a senha padrão"} · só números, 4 a 12 (deixe vazio para manter)"><button class="btn sm" data-c="senha"${dis}>Trocar</button>
     </div>
-    <div class="nota" style="margin-top:6px">Páginas fora do site do totem (e da lista acima) são bloqueadas e o totem volta para o início. Ajustes chegam ao totem em até 1 min.</div>
+    <div class="nota" style="margin-top:6px">Páginas fora do site do totem são bloqueadas e o totem volta para o início. Ajustes chegam ao totem em até 1 min.</div>
   </div>
   <div class="box"><h2>O que foi acessado e eventos</h2>
     <div class="filtros">
+      <select id="fTot"><option value="">Este totem (${esc(t.nome||t.id)})</option><option value="*"${EV_TODOS?" selected":""}>Todos os totens</option></select>
       <select id="fH">${[6,24,72,168,720].map(h=>`<option value="${h}"${h===HORAS?" selected":""}>Últimas ${h<48?h+" h":h/24+" dias"}</option>`).join("")}</select>
       <select id="fT"><option value="">Todos os tipos</option>${tipos.map(k=>`<option value="${esc(k)}">${esc(TIPO[k]||k)}</option>`).join("")}</select>
       <input id="fQ" placeholder="Buscar no link ou detalhe">
       <button class="btn sm" id="bCsv">Baixar Excel (CSV)</button>
     </div>
-    <div class="tw"><table><thead><tr><th>Quando</th><th>Tipo</th><th>Página / detalhe</th></tr></thead><tbody id="tEv"></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>Quando</th>${EV_TODOS?"<th>Totem</th>":""}<th>Tipo</th><th>Página / detalhe</th></tr></thead><tbody id="tEv"></tbody></table></div>
     <div class="nota" id="nEv"></div>
   </div>`;
   $("det").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acao(t,b.dataset.a));
   $("det").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>ajuste(t,b.dataset.c));
   $("cTec").onchange=async e=>{try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:"teclado",p_valor:e.target.checked?"on":"off"});carregar()}catch(err){alert(err.message)}};
   $("fH").onchange=e=>{HORAS=+e.target.value;carregar()};
+  $("fTot").onchange=e=>{EV_TODOS=e.target.value==="*";carregar()};
   $("fT").onchange=tabela;$("fQ").oninput=tabela;$("bCsv").onclick=csv;
   tabela();
 }
 function filtrados(){const tp=$("fT").value,q=$("fQ").value.trim().toLowerCase();
   return D.eventos.filter(e=>(!tp||e.tipo===tp)&&(!q||(String(e.url||"")+" "+String(e.detalhe||"")).toLowerCase().includes(q)))}
 function tabela(){const ev=filtrados();
-  $("tEv").innerHTML=ev.map(e=>`<tr><td style="white-space:nowrap">${dh(e.ts)}</td><td>${esc(TIPO[e.tipo]||e.tipo)}</td><td class="u">${e.url?esc(e.url)+(e.detalhe?"<br>":""):""}${e.detalhe?`<span class="nota">${esc(e.detalhe)}</span>`:""}</td></tr>`).join("")||'<tr><td colspan="3" class="nota">Nada no período.</td></tr>';
+  $("tEv").innerHTML=ev.map(e=>`<tr><td style="white-space:nowrap">${dh(e.ts)}</td>${EV_TODOS?`<td>${esc(nomeTotem(e.totem_id))}</td>`:""}<td>${esc(TIPO[e.tipo]||e.tipo)}</td><td class="u">${e.url?esc(e.url)+(e.detalhe?"<br>":""):""}${e.detalhe?`<span class="nota">${esc(detalheEv(e))}</span>`:""}</td></tr>`).join("")||`<tr><td colspan="${EV_TODOS?4:3}" class="nota">Nada no período.</td></tr>`;
   $("nEv").textContent=ev.length+" registro(s)"+(D.eventos.length>=1000?" (mostrando os 1000 mais recentes)":"");
 }
+function nomeTotem(id){const t=D.totens.find(x=>x.id===id);return t?(t.nome||t.id):id}
+function detalheEv(e){let d=String(e.detalhe||"");
+  if(e.tipo==="impressao_ok")d=d.replace(/\(tentativa 1\)/,"(saiu na 1ª impressão)").replace(/\(tentativa 2\)/,"(saiu na 2ª impressão)");
+  return d}
 function csv(){const ev=filtrados(),t=D.totens.find(x=>x.id===SEL)||{};
-  const l=[["quando","tipo","pagina","detalhe"]].concat(ev.map(e=>[dh(e.ts),TIPO[e.tipo]||e.tipo,e.url||"",e.detalhe||""]));
+  const l=[["quando","totem","tipo","pagina","detalhe"]].concat(ev.map(e=>[dh(e.ts),nomeTotem(e.totem_id),TIPO[e.tipo]||e.tipo,e.url||"",detalheEv(e)]));
   const txt="﻿"+l.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(";")).join("\r\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv"}));a.download="totem-"+(t.nome||t.id)+"-eventos.csv";a.click();
 }
@@ -273,6 +304,7 @@ async function ajuste(t,c){
   if(c==="url")v=$("cUrl").value.trim();
   if(c==="hosts")v=$("cHosts").value.trim();
   if(c==="rolo")v=$("cRolo").value.trim();
+  if(c==="papel_alerta")v=$("cPapelAl").value.trim();
   if(c==="senha"){const s=$("cSenha").value.trim();if(!/^\d{4,12}$/.test(s)){alert("A senha do totem é só números, de 4 a 12 dígitos (o teclado do totem é numérico).");return}v=await sha256(s)}
   try{await rpc("totem_acao",{p_token:TOKEN,p_totem:t.id,p_acao:c,p_valor:v});carregar()}catch(e){alert(e.message)}
 }

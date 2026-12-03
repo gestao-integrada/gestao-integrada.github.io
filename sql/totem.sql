@@ -109,7 +109,7 @@ end $$;
 grant execute on function public.totem_painel(text, text, int) to anon;
 
 -- ---------------------------------------------------------------- página: comandos e ajustes
--- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | atualizar | teste_impressao | teste_van | papel | rolo | cancelar | url | senha | nome | hosts | teclado
+-- p_acao: recarregar | voltar_quiosque | sair_quiosque | reiniciar | atualizar | teste_impressao | teste_van | papel | rolo | papel_alerta | cancelar | url | senha | nome | hosts | teclado
 create or replace function public.totem_acao(p_token text, p_totem text, p_acao text, p_valor text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare q jsonb := public._bi_exige(p_token, true); quem text := coalesce(q->>'nome', 'Central'); txt text;
@@ -143,6 +143,10 @@ begin
     if coalesce(p_valor, '') !~ '^[0-9]{1,6}$' then raise exception 'Informe só o número de etiquetas por rolo.'; end if;
     update totens set cfg = cfg || jsonb_build_object('etiquetas_por_rolo', p_valor::int) where id = p_totem;
     txt := 'etiquetas por rolo: ' || p_valor;
+  elsif p_acao = 'papel_alerta' then   -- avisar (Central de eventos) quando faltarem N etiquetas no rolo
+    if coalesce(p_valor, '') !~ '^[0-9]{1,5}$' then raise exception 'Informe só o número de etiquetas.'; end if;
+    update totens set cfg = cfg || jsonb_build_object('papel_alerta', p_valor::int) where id = p_totem;
+    txt := 'aviso de papel com ' || p_valor || ' etiquetas';
   elsif p_acao = 'nome' then
     update totens set nome = left(nullif(trim(p_valor), ''), 80) where id = p_totem;
     txt := 'renomeou para ' || coalesce(p_valor, '');

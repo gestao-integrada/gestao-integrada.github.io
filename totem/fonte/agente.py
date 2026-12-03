@@ -6,7 +6,7 @@
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, http.server, json, os, re, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.12"
+VERSAO = "1.13"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -864,7 +864,9 @@ def off_url():
 
 
 def url_inicio():
-    """Tela inicial: o site da TFleet, ou a tela de voucher provisório quando está sem internet."""
+    """Tela inicial: o site da TFleet, a tela de pausa (esfriando) ou a tela de voucher provisório (sem internet)."""
+    if PROT["pausa"]:
+        return "http://127.0.0.1:%d/pausa" % OFF_PORTA
     if not OFF["online"] and CFG.get("offline_voucher", True):
         return off_url()
     return CFG["url"]
@@ -1201,6 +1203,8 @@ class OffHandler(http.server.BaseHTTPRequestHandler):
         if p == "/api/qr":
             svg = off_qr_svg(urllib.parse.parse_qs(u.query).get("t", [""])[0][:60])
             return self.enviar(200, svg, "image/svg+xml") if svg else self.enviar(404, {"erro": "sem qr"})
+        if p == "/pausa":
+            return self.enviar(200, PAUSA_HTML, "text/html; charset=utf-8")
         if p == "/api/listas":
             return self.enviar(200, off_ler()["listas"])
         if p == "/api/pessoa":
@@ -1219,6 +1223,87 @@ class OffHandler(http.server.BaseHTTPRequestHandler):
         except Exception:
             return self.enviar(400, {"success": False, "mensagem": "Dados inválidos."})
         self.enviar(200, off_novo_voucher(v))
+
+
+# ---------------------------------------------------------------- proteção automática (temperatura, memória, CPU)
+PROT = {"pausa": False, "quente": 0, "ram": 0, "cpu": 0, "ult_limpeza": 0, "cpu_ant": None}
+PAUSA_HTML = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Totem em pausa</title>
+<meta http-equiv="refresh" content="60"><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
+background:#0f172a;color:#e2e8f0;font-family:system-ui,Arial,sans-serif;text-align:center}b{display:block;font-size:44px;margin-bottom:16px}
+span{font-size:24px;line-height:1.4}</style></head><body><div><b>Totem em pausa</b>
+<span>O equipamento está esfriando para não estragar.<br>Volta sozinho em alguns minutos.<br><br>Se precisar do voucher agora, procure o responsável.</span></div></body></html>"""
+
+
+def prot_cpu():
+    v = [int(x) for x in ler("/proc/stat").splitlines()[0].split()[1:]]
+    ocioso, total = v[3] + v[4], sum(v)
+    pct, ant = None, PROT["cpu_ant"]
+    if ant and total > ant[1]:
+        pct = round(100 * (1 - (ocioso - ant[0]) / (total - ant[1])), 1)
+    PROT["cpu_ant"] = (ocioso, total)
+    return pct
+
+
+def prot_limpar(motivo):
+    """Limpa o cache do navegador e da memória e reinicia o navegador do quiosque (ele abre de novo sozinho)."""
+    PROT["ult_limpeza"] = time.time()
+    p = ABAS.get(PRINCIPAL["id"])
+    if p:
+        try:
+            p.cmd("Network.clearBrowserCache", {})
+        except Exception:
+            pass
+    sh(["sync"])
+    try:
+        open("/proc/sys/vm/drop_caches", "w").write("1")
+    except Exception:
+        pass
+    sh(["pkill", "-u", CFG.get("usuario", "quiosque"), "-f", "chrome"])
+    evento("protecao", detalhe=motivo + ": limpou o cache e reiniciou o navegador do totem")
+
+
+def laco_protecao():
+    """A cada 1 min: temperatura alta -> tela de pausa até esfriar; memória ou CPU presas no alto -> limpa e reinicia o navegador."""
+    time.sleep(90)
+    prot_cpu()
+    while True:
+        time.sleep(60)
+        try:
+            if modo_atual() != "quiosque":
+                continue
+            t = temperatura()
+            mem = {}
+            for l in ler("/proc/meminfo").splitlines():
+                k, v = l.split(":", 1)
+                mem[k] = int(v.split()[0])
+            ram = round(100 * (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) / max(1, mem.get("MemTotal", 1)))
+            cpu = prot_cpu()
+            t_pausa, t_volta = float(CFG.get("temp_pausa", 85)), float(CFG.get("temp_volta", 70))
+            PROT["quente"] = PROT["quente"] + 1 if (t is not None and t >= t_pausa) else 0
+            p = ABAS.get(PRINCIPAL["id"])
+            if not PROT["pausa"] and PROT["quente"] >= 2:
+                PROT["pausa"] = True
+                evento("protecao", detalhe="Temperatura alta (%.0f °C por 2 min): totem em PAUSA para esfriar" % t)
+                if p:
+                    p.navegar(url_inicio())
+            elif PROT["pausa"]:
+                if t is None or t <= t_volta:
+                    PROT["pausa"] = False
+                    evento("protecao", detalhe="Temperatura voltou ao normal (%s °C): totem liberado" % ("?" if t is None else "%.0f" % t))
+                    if p:
+                        p.navegar(url_inicio())
+                else:
+                    u = off_url_aba() or ""
+                    if p and "/pausa" not in u:
+                        p.navegar(url_inicio())
+            PROT["ram"] = PROT["ram"] + 1 if ram >= int(CFG.get("ram_max", 90)) else 0
+            PROT["cpu"] = PROT["cpu"] + 1 if (cpu is not None and cpu >= int(CFG.get("cpu_max", 95))) else 0
+            if (PROT["ram"] >= 3 or PROT["cpu"] >= 5) and time.time() - PROT["ult_limpeza"] > 1800 and not IMPRESSAO.job:
+                motivo = ("Memória alta (%d%% por 3 min)" % ram) if PROT["ram"] >= 3 else ("CPU alta (%.0f%% por 5 min)" % cpu)
+                PROT["ram"] = PROT["cpu"] = 0
+                prot_limpar(motivo)
+        except Exception as e:
+            log("proteção:", e)
 
 
 def servidor_offline():
@@ -1792,6 +1877,8 @@ def main():
     if CFG.get("offline_voucher", True):
         threading.Thread(target=servidor_offline, daemon=True).start()
         threading.Thread(target=laco_offline, daemon=True).start()
+    if CFG.get("protecao", True):
+        threading.Thread(target=laco_protecao, daemon=True).start()
     if CFG.get("perguntar_impressao", True):
         threading.Thread(target=IMPRESSAO.laco, daemon=True).start()
     if CFG.get("auto_atualizar", True):
