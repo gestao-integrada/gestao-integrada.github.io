@@ -109,7 +109,7 @@ cat > /opt/totem/agente.py <<'FIM_AGENTE_PY'
 # Roda como root (serviço totem-agente). Só usa a biblioteca padrão do Python + python3-websocket.
 import hashlib, json, os, shlex, shutil, socket, subprocess, threading, time, urllib.request, urllib.parse
 
-VERSAO = "1.9.3"
+VERSAO = "1.9.4"
 CFG_ARQ = os.environ.get("TOTEM_CFG", "/etc/totem/config.json")
 SESSAO_ARQ = os.environ.get("TOTEM_SESSAO", "/etc/totem/sessao.conf")
 CMD_ARQ = "/var/lib/totem/ultimo_comando"   # id do último comando executado (não repetir depois de reiniciar)
@@ -252,7 +252,8 @@ function montar(){
    + '.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}'
    + 'button{font:600 22px system-ui,sans-serif;padding:14px 0;border-radius:10px;border:1px solid #d6dbe4;background:#f4f6fb;color:#0f172a}'
    + 'button.ok{background:#2563eb;color:#fff;border-color:#2563eb}.x{margin-top:10px;width:100%;font-size:16px}'
-   + '</style><div class="c"></div><div class="f"><div class="b"><div class="t">Sair do modo totem</div>'
+   + '.v{position:fixed;right:6px;bottom:3px;font:11px system-ui,sans-serif;color:#64748b;opacity:.7;pointer-events:none}'
+   + '</style><div class="c"></div><div class="v">totem v__VERSAO__</div><div class="f"><div class="b"><div class="t">Sair do modo totem</div>'
    + '<div class="m">Digite a senha</div><div class="d"></div><div class="g"></div>'
    + '<button class="x">Cancelar</button></div></div>'
    + '<div class="f q"><div class="b"><div class="t qt"></div><div class="m qm"></div><div class="qb" style="display:flex;gap:10px;margin-top:12px"></div></div></div>';
@@ -618,7 +619,7 @@ class Aba(threading.Thread):
             self.cmd("Runtime.addBinding", {"name": "__totemImp"})
             self.cmd("Page.enable")
             self.cmd("Runtime.enable")
-            js = SOBREPOSICAO_JS + (TECLADO_JS if CFG.get("teclado", True) else "") + (REGRAS_JS if CFG.get("regras_voucher", True) else "")
+            js = SOBREPOSICAO_JS.replace("__VERSAO__", VERSAO) + (TECLADO_JS if CFG.get("teclado", True) else "") + (REGRAS_JS if CFG.get("regras_voucher", True) else "")
             self.cmd("Page.addScriptToEvaluateOnNewDocument", {"source": js})
             self.cmd("Runtime.evaluate", {"expression": js})
             self.cmd("Runtime.evaluate", {"expression": "location.href+'\\n'+document.title", "returnByValue": True})
