@@ -146,13 +146,24 @@ function desenharLista(){
 }
 const ALERTA={"media-empty":"SEM PAPEL","media-empty-error":"SEM PAPEL","media-empty-warning":"SEM PAPEL","media-low":"Papel acabando","media-low-report":"Papel acabando","media-needed":"Sem papel",
   "offline-report":"Desligada / desconectada","offline":"Desligada / desconectada","door-open":"Tampa aberta","cover-open":"Tampa aberta","paused":"Pausada","other":"Erro"};
+function caixaInternet(a){
+  const i=a&&a.internet, dis=EDITA?"":" disabled";
+  if(!i)return '<div class="nota" style="margin-top:8px"><b>De qualquer rede (4G, Hydro):</b> precisa do programa 1.14 ou mais novo (botão "Atualizar programa do totem").</div>';
+  if(!i.instalado)return '<div class="nota" style="margin-top:8px"><b>De qualquer rede:</b> o túnel não foi instalado (o totem estava sem internet na atualização). Use "Atualizar programa do totem" de novo.</div>';
+  if(!i.ativo)return `<div class="acts" style="margin-top:8px"><button class="btn sm" data-a="remoto_ligar"${dis}>🌐 Ligar acesso de qualquer rede (2 h)</button></div>
+    <div class="nota">Cria um link seguro (https) que abre a tela do totem pelo 4G ou pela rede Hydro. Desliga sozinho em 2 horas. O link aparece aqui em 1 a 2 minutos.</div>`;
+  return `<div class="acts" style="margin-top:8px">${i.url?`<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">🌐 Abrir de qualquer rede</a>`:'<span class="nota">Ligando… o link aparece no próximo envio do totem (1 a 2 min).</span>'}
+    <button class="btn sm" data-a="remoto_desligar"${dis}>Desligar agora</button></div>
+    <div class="nota">Ligado${i.ate?" até "+esc(i.ate):""}. Usa a mesma senha. Desligue quando terminar.</div>`;
+}
 function caixaAcesso(a){
   if(!a)return '<div class="box"><h2>Acesso remoto</h2><div class="nota">Precisa do programa versão 1.7 ou mais nova (botão "Atualizar programa do totem").</div></div>';
   if(!a.ativo||!a.url)return '<div class="box"><h2>Acesso remoto</h2><div class="nota">O acesso remoto não está rodando no totem (instalação sem internet?). Use "Atualizar programa do totem".</div></div>';
   const senha=a.senha?`<span class="nota">Senha: <b id="vncSenha" style="font-family:monospace;letter-spacing:1px">${esc(a.senha)}</b> <button class="btn sm" onclick="navigator.clipboard.writeText(document.getElementById('vncSenha').textContent)">Copiar</button></span>`:'<span class="nota">A senha só aparece para quem tem permissão de editar.</span>';
   return `<div class="box"><h2>Acesso remoto</h2>
-    <div class="acts"><a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">🖥️ Abrir a tela do totem</a> ${senha}</div>
-    <div class="nota" style="margin-top:6px">Abre a tela do quiosque no seu navegador (ver e tocar com o mouse). Funciona só em computador na mesma rede do totem. ${a.tela?"":"<b>Agora o totem não está no modo quiosque</b> (tela de login ou modo normal): a tela remota só aparece com o quiosque aberto."}</div></div>`;
+    <div class="acts"><a class="btn" href="${esc(a.url)}" target="_blank" rel="noopener">🖥️ Abrir na mesma rede</a> ${senha}</div>
+    ${caixaInternet(a)}
+    <div class="nota" style="margin-top:6px">Abre a tela do quiosque no seu navegador (ver e tocar com o mouse). "Mesma rede" só funciona com o aparelho no mesmo Wi-Fi/cabo do totem. ${a.tela?"":"<b>Agora o totem não está no modo quiosque</b> (tela de login ou modo normal): a tela remota só aparece com o quiosque aberto."}</div></div>`;
 }
 function caixaOffline(o){
   if(!o)return "";
@@ -290,6 +301,7 @@ function csv(){const ev=filtrados(),t=D.totens.find(x=>x.id===SEL)||{};
 const PERG={sair_quiosque:"Tirar o totem do modo quiosque? Ele vai para a tela de login do Ubuntu (volta sozinho em 10 min se ninguém entrar).",
   reiniciar:"Reiniciar o computador do totem?",
   atualizar:"Baixar e instalar a versão mais nova do programa do totem? A tela do totem reinicia sozinha em uns 3 a 5 minutos.",
+  remoto_ligar:"Ligar o acesso à tela do totem pela internet por 2 horas? Qualquer pessoa com o link E a senha consegue ver e tocar na tela.",
   teste_impressao:"Imprimir uma etiqueta de teste no totem? Sai em até 1 minuto.",
   teste_van:"Teste: o PRÓXIMO voucher impresso no totem vai sair com o aviso VOUCHER EXTRA (van lotada). Só ele; os seguintes voltam ao normal. Continuar?",
   papel:"Registrar que o rolo de papel foi trocado agora? O contador do rolo volta a zero.",voltar_quiosque:"Voltar ao quiosque? Se alguém estiver usando o modo normal, a sessão será fechada."};
