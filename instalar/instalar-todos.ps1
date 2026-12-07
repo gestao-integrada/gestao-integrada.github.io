@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Continue'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $dir
 $PKG = 'com.frota.monitor'
-$APK_URL = 'https://zael20.github.io/painel-mes-tfleet-bdv/app/monitor-frota.apk'
+$APK_URL = 'https://raw.githubusercontent.com/gestao-integrada/gestao-integrada.github.io/claude/project-thread-upunnr/instalar/monitor-frota.apk?t=' + (Get-Random)
 
 # 1) adb (baixa platform-tools se nao achar)
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
@@ -19,7 +19,7 @@ if (-not (Test-Path $adb)) {
 
 # 2) APK (usa monitor-frota.apk da pasta, senao baixa o mais recente)
 $apk = Join-Path $dir 'monitor-frota.apk'
-if (-not (Test-Path $apk)) { Write-Host 'Baixando APK...'; Invoke-WebRequest $APK_URL -OutFile $apk }
+Write-Host 'Baixando APK mais recente (0.8.0)...'; Invoke-WebRequest $APK_URL -OutFile $apk
 Write-Host ("APK: {0} ({1:N0} KB)" -f $apk, ((Get-Item $apk).Length/1KB))
 
 # 3) Parear celulares (so precisa do codigo de 6 numeros; o resto o script acha)
