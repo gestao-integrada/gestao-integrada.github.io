@@ -280,10 +280,10 @@ async function juntaTempoRota(L,de,ate){TR=null;try{TR=await rpc("bi_tempo_rota"
   const md=TR.medias||{};
   L.forEach(x=>{const t=x.tipo==="IDA"&&m[x.data+"|"+x.frota+"|"+x.linha];if(t){x.tr=Object.assign({},t,{rt:rt[t.roteiro],med:md[t.linha]||null});x.tr.av=avaliaTR(t.min,x.tr.med);x.tr_min=t.min}})}
 // compara com a média da rota (últimos 60 dias): até 15% (mínimo 5 min) de diferença = normal
-function avaliaTR(min,med){if(!med||med.n<3)return{t:"sem média",c:"c-gry",tol:null};const tol=Math.max(5,Math.round(med.media*.15)),d=min-med.media;
+function avaliaTR(min,med){if(!med||!med.n)return{t:"normal",c:"c-ok",tol:null};const tol=Math.max(5,Math.round(med.media*.15)),d=min-med.media;
   return d>tol?{t:"demorado",c:"c-bad",d,tol}:d<-tol?{t:"rápido",c:"c-blu",d,tol}:{t:"normal",c:"c-ok",d,tol}}
 const trTxt=x=>x&&x.tr?x.tr.min+" min":"—";
-const trCel=x=>!x.tr?'<span class="note">—</span>':'<span title="'+esc(trTit(x)+(x.tr.med?" · média da rota "+x.tr.med.media+" min ("+x.tr.med.n+" viagens)":""))+'"><b>'+x.tr.min+' min</b> <span class="chip '+x.tr.av.c+'">'+x.tr.av.t+'</span>'+(x.tr.med?'<div class="note">média da rota '+x.tr.med.media+' min</div>':'')+'</span>';
+const trCel=x=>!x.tr?'<span class="note">—</span>':'<span title="'+esc(trTit(x)+(x.tr.med?" · média da rota "+x.tr.med.media+" min ("+x.tr.med.n+" viagens)":""))+'"><b>'+(x.tr.est?"≈":"")+x.tr.min+' min</b>'+(x.tr.est?'<span class="note" title="dia com GPS guardado a cada 5 min: hora de saída e passagem estimadas (±3 min)"> estimado</span>':'')+' <span class="chip '+x.tr.av.c+'">'+x.tr.av.t+'</span>'+(x.tr.med?'<div class="note">média da rota '+x.tr.med.media+' min</div>':'')+'</span>';
 const trTit=x=>x&&x.tr?"saiu da "+x.tr.rt.a.nome+" "+minLocal(x.tr.ini)+" → passou na "+x.tr.rt.b.nome+" "+minLocal(x.tr.fim):"";
 async function processarCercas(de,ate){
   let aviso="";
