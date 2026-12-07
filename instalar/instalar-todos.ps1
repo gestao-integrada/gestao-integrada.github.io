@@ -20,6 +20,18 @@ $apk = Join-Path $dir 'monitor-frota.apk'
 Write-Host 'Baixando a versao mais recente do Monitor...'
 Invoke-WebRequest $APK_URL -OutFile $apk
 
+# Apps que vao junto (pasta monitor-frota/app/apps no GitHub)
+$extra = @()
+try {
+  $lj = Invoke-RestMethod ('https://raw.githubusercontent.com/zael20/painel-mes-tfleet-bdv/main/monitor-frota/app/latest.json?t=' + (Get-Random))
+  New-Item -ItemType Directory -Force "$dir\apps" | Out-Null
+  foreach ($a in $lj.apps) {
+    $f = "$dir\apps\$($a.pkg)-$($a.versionCode).apk"
+    if (-not (Test-Path $f)) { Write-Host "Baixando $($a.name)..."; Invoke-WebRequest $a.url -OutFile $f }
+    $extra += [pscustomobject]@{name=$a.name; pkg=$a.pkg; file=$f}
+  }
+} catch { Write-Host 'Nao consegui ler a lista de apps extras (segue so o Monitor).' -ForegroundColor Yellow }
+
 function Sh($s, $cmd) { ((& $adb -s $s shell $cmd 2>&1) -join "`n").Trim() }
 function Find-Mdns($tipo) {
   & $adb mdns services 2>$null | Select-String $tipo | ForEach-Object {
@@ -54,7 +66,7 @@ function Pair-New {
 
 function Is-Owner($s) { (Sh $s 'dumpsys device_policy') -match "(?s)Device Owner.{0,300}$([regex]::Escape($PKG))" }
 function Setup-Phone($s) {
-  $r = [ordered]@{Celular=''; Instalar=''; Permissoes=''; Contas=''; DeviceOwner=''; Versao=''}
+  $r = [ordered]@{Celular=''; Instalar=''; Apps=''; Permissoes=''; Contas=''; DeviceOwner=''; Versao=''}
   $r.Celular = (Sh $s 'getprop ro.product.model') + ' Android ' + (Sh $s 'getprop ro.build.version.release') + ' ' + ($s -replace ':.*','' -replace '^adb-','')
   Write-Host "`n===== $($r.Celular) =====" -ForegroundColor Cyan
 
@@ -62,6 +74,12 @@ function Setup-Phone($s) {
   $o = (& $adb -s $s install -r -g $apk 2>&1) -join ' '
   $r.Instalar = if ($o -match 'Success') {'OK'} else {"ERRO: $o"}
 
+  $r.Apps = ''
+  foreach ($a in $extra) {
+    Write-Host "   + $($a.name)"
+    $o = (& $adb -s $s install -r -g $a.file 2>&1) -join ' '
+    $r.Apps += $(if ($o -match 'Success') {"$($a.name) OK; "} else {"$($a.name) ERRO; "})
+  }
   Write-Host '2/4 Permissoes...'
   $fail = @()
   $sdk = [int](Sh $s 'getprop ro.build.version.sdk')
