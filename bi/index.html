@@ -710,7 +710,7 @@ async function mapaTempoRota(x){
   et(perto(t.ini),"Saiu "+minLocal(t.ini),"#16a34a");et(perto(t.fim),"Passou "+minLocal(t.fim)+" · "+t.min+" min","#dc2626");
   const km=P.filter(den).reduce((a,p,i,A)=>i?a+distKm(A[i-1].ll,p.ll):0,0);
   $("ovMap2N").textContent=P.length?"Linha amarela = trajeto do GPS do Monitor entre as 2 cercas ("+P.filter(den).length+" posições, cerca de "+km.toFixed(1).replace(".",",")+" km). Pontos cinza = 2 min antes e depois. Passe o mouse num ponto para ver a hora."
-    +(P.filter(den).length<5?" Poucas posições nesse trecho: em dias antigos o GPS fica guardado mais espaçado, então o traçado é aproximado.":""):"Sem posições do Monitor nessa janela.";
+    +(r.guardado?" Trajeto completo guardado (1 ponto a cada 10 s).":t.est||P.filter(den).length<15?" Dia antigo com GPS enxuto (1 ponto a cada 5 min): o traçado corta as quadras e o tempo é estimado. Desde 03/12 o trajeto completo de cada viagem fica guardado.":""):"Sem posições do Monitor nessa janela.";
   if(b.length)MAPA_TR.fitBounds(b,{padding:[30,30],maxZoom:16});
   setTimeout(()=>MAPA_TR&&MAPA_TR.invalidateSize(),150);
 }
