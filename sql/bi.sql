@@ -524,7 +524,7 @@ end $$;
 -- Cada posição é comparada com a anterior do mesmo celular; só os pares perto da cerca (bbox) são testados no polígono.
 create or replace function public._bi_processar_dia(p_dia date, p_cercas bigint[]) returns int
 language plpgsql security definer set search_path = public as $$
-declare n int; ini timestamptz := (p_dia::timestamp at time zone 'America/Belem');
+declare n int; ini timestamptz := (p_dia::timestamp at time zone 'America/Belem'); denso boolean := true;
 begin
   delete from bi_cerca_eventos where dia = p_dia and cerca_id = any (p_cercas);
   -- origem do GPS: samples (leitura completa, últimos 7 dias); se o dia já saiu de samples (arquivo-amostras.sql),
@@ -536,6 +536,7 @@ begin
     where ts >= ini - interval '1 hour' and ts < ini + interval '1 day'
       and lat is not null and lon is not null and not (lat = 0 and lon = 0);
   if not exists (select 1 from _bi_raw where ts >= ini) and to_regclass('public.samples_gps') is not null then
+    denso := false;
     truncate _bi_raw;
     insert into _bi_raw
       select device_id, frota, ts, lat, lon from samples_gps
@@ -615,6 +616,10 @@ begin
                                          ('saida', h.ts0 + (h.ts - h.ts0) * h.kmax + interval '1 second')) t(tipo, ts)
   where t.ts >= ini
   on conflict do nothing;
+  -- tempo de rota: guarda o trajeto completo entre as 2 cercas enquanto o GPS ainda é o completo (bi-tempo-rota-trilha.sql)
+  if denso and to_regprocedure('public._bi_tr_guardar(date, bigint[])') is not null then
+    perform public._bi_tr_guardar(p_dia, p_cercas);
+  end if;
   insert into bi_cerca_dias (cerca_id, dia, processado_em, frotas)
   select x, p_dia, now(), coalesce((select array_agg(distinct frota) from _bi_s where frota is not null), '{}')
   from unnest(p_cercas) x
