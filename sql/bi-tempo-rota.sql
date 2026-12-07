@@ -9,7 +9,7 @@
 
 create or replace function public.bi_tempo_rota(p_token text, p_de date, p_ate date) returns json
 language plpgsql security definer set search_path = public set jit = off as $$
-declare q jsonb := public._bi_exige(p_token); res json;
+declare q jsonb := public._bi_exige(p_token); res json; h0 date := least(p_de, p_ate - 60);  -- histórico de 60 dias para a média
 begin
   if p_de is null or p_ate is null or p_ate < p_de or p_ate - p_de > 92 then raise exception 'Período inválido.'; end if;
   with pts as (
@@ -30,7 +30,7 @@ begin
   pas as (
     select distinct on (rt.roteiro, e.frota, s.ini) rt.roteiro, e.frota, s.ini, e.ts as fim
     from rt join bi_cerca_eventos e on e.cerca_id = rt.b_id and e.tipo = 'entrada'
-      and e.dia between p_de - 1 and p_ate + 1
+      and e.dia between h0 - 1 and p_ate + 1
     cross join lateral (select max(a.ts) as ini from bi_cerca_eventos a
                         where a.cerca_id = rt.a_id and a.tipo = 'saida' and a.frota = e.frota
                           and a.ts < e.ts and a.ts > e.ts - interval '3 hours') s
@@ -39,7 +39,7 @@ begin
   -- liga à viagem de IDA da TFleet do mesmo carro e dia, das rotas escolhidas (a passagem mais perto da hora da viagem)
   vg as (
     select distinct on (v.id) rt.roteiro, v.data_local as data, v.frota, v.linha, p.ini, p.fim
-    from _bi_viagens(p_de, p_ate) v
+    from _bi_viagens(h0, p_ate) v
     join rt on cardinality(rt.rotas) = 0 or upper(trim(v.linha)) = any (rt.rotas)
     join pas p on p.roteiro = rt.roteiro and p.frota = public.normaliza_tag(v.frota)
       and (p.ini at time zone 'America/Belem')::date = v.data_local
@@ -51,7 +51,12 @@ begin
                    'a', json_build_object('id', a_id, 'nome', a_nome, 'cor', a_cor, 'pontos', a_pts, 'ida', a_ida),
                    'b', json_build_object('id', b_id, 'nome', b_nome, 'cor', b_cor, 'pontos', b_pts, 'ida', b_ida))), '[]'::json) from rt),
     'viagens', (select coalesce(json_agg(json_build_object('roteiro', roteiro, 'data', data, 'frota', frota, 'linha', linha,
-                   'ini', ini, 'fim', fim, 'min', round(extract(epoch from fim - ini) / 60.0)::int)), '[]'::json) from vg)
+                   'ini', ini, 'fim', fim, 'min', round(extract(epoch from fim - ini) / 60.0)::int)), '[]'::json) from vg where data between p_de and p_ate),
+    -- média de cada rota nos últimos 60 dias (ignora tempos absurdos: menos de 5 min ou mais de 150 min)
+    'medias', (select coalesce(json_object_agg(linha, json_build_object('media', media, 'n', n, 'de', de)), '{}'::json) from (
+                   select linha, round(avg(m))::int as media, count(*) as n, min(data) as de
+                   from (select linha, data, extract(epoch from fim - ini) / 60.0 as m from vg) z
+                   where m between 5 and 150 group by linha) mm)
   ) into res;
   return res;
 end $$;
