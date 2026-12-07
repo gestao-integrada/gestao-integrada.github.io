@@ -83,9 +83,12 @@ foreach ($s in $devs) {
   & $adb -s $s shell appops set $PKG RUN_ANY_IN_BACKGROUND allow | Out-Null
   & $adb -s $s shell cmd deviceidle whitelist "+$PKG" | Out-Null
   $r.Permissoes = if ($fail) {"falhou: $($fail -join ',')"} else {'OK'}
-  $a = (& $adb -s $s shell dpm set-active-admin "$PKG/.AdminReceiver" 2>&1) -join ' '
-  $r.Admin = if ($a -match 'Success|already') {'OK'} else {"ERRO: $a"}
-  $r.Versao = ((& $adb -s $s shell dumpsys package $PKG) | Select-String 'versionName=' | Select-Object -First 1).Line.Trim()
+  $do = (& $adb -s $s shell dpm set-device-owner "$PKG/.AdminReceiver" 2>&1) -join ' '
+  Write-Host "Device Owner: $do"
+  if ($do -match 'Success|already') { $r.Admin = 'DEVICE OWNER' } else {
+    $a = (& $adb -s $s shell dpm set-active-admin "$PKG/.AdminReceiver" 2>&1) -join ' '
+    $r.Admin = if ($a -match 'Success|already') {"so admin (DO falhou: $do)"} else {"ERRO: $a"} }
+  $r.Versao = ((& $adb -s $s shell dumpsys package $PKG) | Select-String 'versionName=|versionCode=' | Select-Object -First 1).Line.Trim()
   & $adb -s $s shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 2>$null | Out-Null
   $res += [pscustomobject]$r
 }
