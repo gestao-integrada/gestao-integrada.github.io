@@ -466,15 +466,19 @@ function telaHorarios(d){
   const comHora=L.filter(x=>x.hora_real),pctOk=comHora.length?Math.round(100*(c["no horário"]||0)/comHora.length):null;
   const mon=L.filter(x=>x.origem==="Monitor").length;
   const FK=[null,"no horário","adiantado","atrasado","sem hora","Monitor"],fk=FK.includes(HR_KPI)?HR_KPI:null;
-  const Lf=fk==null?L:L.filter(x=>fk==="sem hora"?!x.hora_real:fk==="Monitor"?x.origem==="Monitor":x.status===fk);
+  const FM={inf:x=>!!x.forms,dif:x=>x.aviso_c==="c-warn",sem:x=>x.aviso==="atrasou e não informou"},FMT={inf:"com hora informada no Forms",dif:"hora do Forms diferente da medida",sem:"atrasaram e não informaram"};
+  const Lk=fk==null?L:L.filter(x=>fk==="sem hora"?!x.hora_real:fk==="Monitor"?x.origem==="Monitor":x.status===fk);
+  const Lf=HR_FM&&FM[HR_FM]?Lk.filter(FM[HR_FM]):Lk;
   $("painel").innerHTML='<div class="kpis" id="hrKpis">'+kpi(nf(L.length),"viagens com regra de horário")
     +kpi(pctOk==null?"—":pctOk+"%","no horário","das "+comHora.length+" com hora",pctOk>=90?"ok":pctOk>=70?"warn":"bad")
     +kpi(nf(c["adiantado"]||0),"adiantadas","antes da tolerância","warn")+kpi(nf(c["atrasado"]||0),"atrasadas","depois da tolerância","bad")
     +kpi(nf((c["sem dado"]||0)+(c["sem passagem na cerca"]||0)),"sem hora","sem Monitor e sem hora da TFleet")
     +kpi(nf(mon),"medidas pelo Monitor",L.length?Math.round(100*mon/L.length)+"% das viagens":"")+'</div>'
     +(fk?'<div class="faixa info">Mostrando só: <b>'+esc(fk==="Monitor"?"medidas pelo Monitor":fk)+'</b> ('+Lf.length+' viagens). <a href="#" id="hrKpiX">Mostrar todas</a></div>':'')
-    +(HM?(()=>{const inf=Lf.filter(x=>x.forms).length,sem=Lf.filter(x=>x.aviso==="atrasou e não informou").length,dif=Lf.filter(x=>x.aviso_c==="c-warn").length;
-        return'<div class="faixa '+(sem?"warn":"info")+'"><b>Forms dos motoristas:</b> '+nf(inf)+' de '+nf(Lf.length)+' viagens com hora informada · <b>'+nf(dif)+'</b> com hora diferente da medida (mais de '+(HM.tol??5)+' min) · <b>'+nf(sem)+'</b> atrasaram e não informaram.'+(HM.ultimo?' <span class="note">Planilha recebida em '+dtBR(HM.ultimo)+'.</span>':' <span class="note">O robô da planilha ainda não mandou nada (⚙ Gerenciar → Forms dos motoristas).</span>')+'</div>'})():'')
+    +(HR_FM?'<div class="faixa info">Mostrando só: <b>'+esc(FMT[HR_FM])+'</b> ('+Lf.length+' viagens, na tabela Viagens no fim da página). <a href="#" data-fm="">Mostrar todas</a></div>':'')
+    +(HM?(()=>{const inf=Lk.filter(x=>x.forms).length,sem=Lk.filter(x=>x.aviso==="atrasou e não informou").length,dif=Lk.filter(x=>x.aviso_c==="c-warn").length;
+        const lk=(k,v,t)=>'<a href="#" data-fm="'+k+'" title="clique para ver quais viagens" style="font-weight:700'+(HR_FM===k?';outline:2px solid #2563eb;border-radius:4px;padding:0 3px':'')+'">'+v+'</a>'+t;
+        return'<div class="faixa '+(sem?"warn":"info")+'"><b>Forms dos motoristas:</b> '+lk("inf",nf(inf)+' de '+nf(Lk.length),' viagens com hora informada')+' · '+lk("dif",nf(dif),' com hora diferente da medida (mais de '+(HM.tol??5)+' min)')+' · '+lk("sem",nf(sem),' atrasaram e não informaram')+'.'+(HM.ultimo?' <span class="note">Planilha recebida em '+dtBR(HM.ultimo)+'.</span>':' <span class="note">O robô da planilha ainda não mandou nada (⚙ Gerenciar → Forms dos motoristas).</span>')+'</div>'})():'')
     +'<div class="faixa info">A hora vem da <b>cerca</b> (GPS do Monitor, ±1 min) quando o carro tem Monitor. Sem Monitor, usa a hora da <b>TFleet</b>: chegada no ponto (IDA) ou abertura da viagem (VOLTA). Nada é estimado ou sorteado: sem hora fica "sem dado".</div>'
     +['IDA','VOLTA'].filter(s=>!$("fSent").value||$("fSent").value===s).map(s=>'<div class="box"><h3>'+(s==="IDA"?"Chegada na cerca (IDA)":"Saída da cerca (VOLTA)")+'</h3>'
        +'<div class="note" style="margin-bottom:6px">Uma linha por rota. A barra conta as viagens: <b style="color:#16a34a">verde</b> no horário (dentro da tolerância), <b style="color:#d97706">laranja</b> adiantada, <b style="color:#dc2626">vermelho</b> atrasada, <b style="color:#94a3b8">cinza</b> sem hora. Clique na rota para ver viagem por viagem.</div>'
@@ -492,8 +496,11 @@ function telaHorarios(d){
     if(fk&&FK[i]===fk)el.style.outline="3px solid #2563eb";
     el.onclick=()=>{HR_KPI=(i===0||FK[i]===fk)?null:FK[i];telaHorarios(d)}});
   if($("hrKpiX"))$("hrKpiX").onclick=e=>{e.preventDefault();HR_KPI=null;telaHorarios(d)};
+  // números do Forms clicáveis: filtram rotas e viagens e descem até a tabela
+  $("painel").querySelectorAll("[data-fm]").forEach(a=>a.onclick=e=>{e.preventDefault();HR_FM=a.dataset.fm&&HR_FM!==a.dataset.fm?a.dataset.fm:null;telaHorarios(d);
+    if(HR_FM)setTimeout(()=>$("tHor")&&$("tHor").scrollIntoView({behavior:"smooth",block:"start"}),50)});
 }
-let HR_KPI=null;
+let HR_KPI=null,HR_FM=null;
 const PIOR={"atrasado":0,"adiantado":1,"sem passagem na cerca":2,"sem dado":3,"no horário":4};
 // ---------------- Roteirização: hora em que cada viagem passou em cada cerca da rota x horário previsto
 let ROT_MP=[];
