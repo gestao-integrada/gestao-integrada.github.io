@@ -124,7 +124,11 @@ drop function if exists public.abt_detectar(date, date);
 create or replace function public.abt_detectar(p_de date, p_ate date)
 returns table (viagem_id text, regra text, gravidade text, data_local date, hora time, frota text, motorista text,
                linha text, tipo text, tipolinha text, ocupacao int, problema text, sugestao text)
-language sql stable security definer set search_path = public as $$
+-- plpgsql + plano feito com as datas reais (no 'language sql' o Postgres planejava sem saber o período e ficava lento)
+language plpgsql stable security definer set search_path = public set plan_cache_mode = force_custom_plan as $$
+#variable_conflict use_column
+begin
+return query
 with cfg as (select c.*, public._abt_vigiadas() as vg from abt_config c where id = 1),   -- vg = rotas vigiadas (null = todas)
 base as (
   select v.id, v.data_local, v.hora_saida as hora, v.saida_ts, v.chegada_ts, trim(v.frota) as frota,
@@ -170,8 +174,8 @@ v as (                       -- só o período pedido, com o sentido "corrigido"
   where b.data_local between p_de and p_ate
     -- abriu SEM ler ninguém, fechou e abriu de novo logo depois (outra rota, ou a mesma com KM/horário certo):
     -- o motorista corrigiu, não é erro
-    and not (coalesce(b.ocupacao, 0) = 0 and b.frota is not null and b.prox_ts > b.saida_ts
-             and b.prox_ts - b.saida_ts < make_interval(mins => cfg.min_duas_rotas))
+    and not coalesce(coalesce(b.ocupacao, 0) = 0 and b.frota is not null and b.prox_ts > b.saida_ts
+             and b.prox_ts - b.saida_ts < make_interval(mins => cfg.min_duas_rotas), false)
 ),
 v2 as (select v.*, coalesce(v.tipo_certo, v.tipo) as tipo_ef,
               case when coalesce(v.tipo_certo, v.tipo) = 'IDA' and v.tipolinha like 'ADM%' then 'M'
@@ -217,27 +221,41 @@ dono as (
   from grp where varios
   order by data_local, linha, tipolinha, tipo_ef, per_ef, costume desc, coalesce(ocupacao, 0) desc, hora
 ),
+-- carros de cada rota/sentido/período (calculado 1 vez por grupo, não 1 vez por viagem)
+lst as (
+  select data_local, linha, tipolinha, tipo_ef, per_ef,
+         array_agg(frota order by hora, frota) as fr,
+         array_agg(frota || ' (' || coalesce(initcap(split_part(motorista, ' ', 1)), '?') || ' ' || to_char(hora, 'HH24:MI') || ')'
+                   order by hora, frota) as rot
+  from grp group by 1, 2, 3, 4, 5
+),
+-- o que cada carro/motorista abriu no dia, em ordem de horário (para achar o outro sentido)
+dia as (
+  select data_local, frota, motorista, tipolinha, array_agg(tipo_ef order by hora) as ts, array_agg(linha order by hora) as ls
+  from v2 where frota is not null and motorista is not null group by 1, 2, 3, 4
+),
 r4 as (
   select g.id, '4 ROTA DUPLICADA', 'media',
          'A mesma rota (' || g.linha || ' ' || g.tipo_ef || ') também foi aberta pelo carro ' ||
-           (select string_agg(o.frota || ' (' || coalesce(initcap(split_part(o.motorista, ' ', 1)), '?') || ' ' || to_char(o.hora, 'HH24:MI') || ')', ', ' order by o.hora)
-              from grp o where o.data_local = g.data_local and o.linha = g.linha and o.tipolinha = g.tipolinha
-               and o.tipo_ef = g.tipo_ef and o.per_ef = g.per_ef and o.frota <> g.frota),
+           (select string_agg(u.r, ', ' order by u.i) from unnest(l.fr, l.rot) with ordinality u(f, r, i) where u.f <> g.frota),
          case when coalesce(op.linha, h.habitual) is not null and coalesce(op.linha, h.habitual) <> g.linha then
            'Provável rota errada: ' ||
            case when op.linha is not null and op.linha <> g.linha
                 then 'na ' || op.tipo_ef || ' o mesmo carro e motorista abriram ' || op.linha
                 else 'esse motorista costuma fazer ' || h.habitual end ||
-           case when not exists (select 1 from v2 z where z.data_local = g.data_local and z.linha = coalesce(op.linha, h.habitual)
-                                  and z.tipolinha = g.tipolinha and z.tipo_ef = g.tipo_ef and z.per_ef = g.per_ef)
+           case when z.linha is null
                 then ', que ficou SEM ' || g.tipo_ef || ' nesse dia.' else '.' end
          else 'Dois carros na mesma rota e sentido: conferir se um deles era outra rota (ou se foi carro extra).' end
   from grp g join dono d on d.data_local = g.data_local and d.linha = g.linha and d.tipolinha = g.tipolinha
                          and d.tipo_ef = g.tipo_ef and d.per_ef = g.per_ef and d.dono_id <> g.id
+  join lst l on l.data_local = g.data_local and l.linha = g.linha and l.tipolinha = g.tipolinha and l.tipo_ef = g.tipo_ef and l.per_ef = g.per_ef
   left join hab h on h.motorista = g.motorista and h.tipolinha = g.tipolinha
-  left join lateral (select o.linha, o.tipo_ef from v2 o           -- o que o mesmo carro/motorista abriu no outro sentido do dia
-                      where o.data_local = g.data_local and o.frota = g.frota and o.motorista = g.motorista
-                        and o.tipolinha = g.tipolinha and o.tipo_ef <> g.tipo_ef order by o.hora limit 1) op on g.tipolinha like 'ADM%'
+  left join dia dd on dd.data_local = g.data_local and dd.frota = g.frota and dd.motorista = g.motorista and dd.tipolinha = g.tipolinha
+  left join lateral (select u.l as linha, u.t as tipo_ef        -- o que o mesmo carro/motorista abriu no outro sentido do dia
+                       from unnest(dd.ts, dd.ls) with ordinality u(t, l, i)
+                      where u.t <> g.tipo_ef order by u.i limit 1) op on g.tipolinha like 'ADM%'
+  left join lst z on z.data_local = g.data_local and z.linha = coalesce(op.linha, h.habitual)   -- a rota provável teve viagem nesse sentido?
+                 and z.tipolinha = g.tipolinha and z.tipo_ef = g.tipo_ef and z.per_ef = g.per_ef
   where g.vig and g.frota <> d.dono_frota
 ),
 r5 as (                      -- mesmo carro, 2 rotas diferentes no mesmo sentido, em menos de X min: a 1ª costuma ser a errada
@@ -266,12 +284,12 @@ r6 as (                      -- mesmo motorista em 2 carros ao mesmo tempo
 ),
 todas as (select * from r1 union all select * from r2 union all select * from r3
           union all select * from r4 union all select * from r5 union all select * from r6)
-select t.id, t.regra, t.grav, v.data_local, v.hora, v.frota, v.motorista, v.linha, v.tipo, v.tipolinha, v.ocupacao,
-       t.problema, t.sugestao
+select t.id::text, t.regra::text, t.grav::text, v.data_local::date, v.hora::time, v.frota::text, v.motorista::text, v.linha::text,
+       v.tipo::text, v.tipolinha::text, v.ocupacao::int, t.problema::text, t.sugestao::text
 from todas t join v on v.id = t.id
 where v.vig                                         -- só as rotas escolhidas em "Rotas vigiadas" (Visitas)
 order by v.data_local desc, v.hora, t.regra;
-$$;
+end $$;
 revoke execute on function public.abt_detectar(date, date) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- registrar + avisar (roda sozinho de hora em hora)
