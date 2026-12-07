@@ -28,7 +28,8 @@ Write-Host ("APK: {0} ({1:N0} KB)" -f $apk, ((Get-Item $apk).Length/1KB))
 if ($Parear) {
   do {
     $hp = Read-Host 'IP:porta de PAREAMENTO mostrado no celular (Enter p/ sair)'
-    if ($hp) { $code = Read-Host 'Codigo de 6 digitos'; & $adb pair $hp $code }
+    if ($hp) { $code = Read-Host 'Codigo de 6 digitos'; & $adb pair $hp $code
+      $cp = Read-Host 'Agora o IP:porta da tela Depuracao sem fio (Endereco IP e porta)'; if ($cp) { & $adb connect $cp } }
   } while ($hp)
 }
 
