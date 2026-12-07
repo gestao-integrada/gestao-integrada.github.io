@@ -52,9 +52,10 @@ function Pair-New {
   Write-Host 'Nao achei o celular. Deixe a janelinha do codigo aberta e tente de novo.' -ForegroundColor Red
 }
 
+function Is-Owner($s) { (Sh $s 'dumpsys device_policy') -match "(?s)Device Owner.{0,300}$([regex]::Escape($PKG))" }
 function Setup-Phone($s) {
   $r = [ordered]@{Celular=''; Instalar=''; Permissoes=''; Contas=''; DeviceOwner=''; Versao=''}
-  $r.Celular = (Sh $s 'getprop ro.product.model') + ' ' + ($s -replace ':.*','' -replace '^adb-','')
+  $r.Celular = (Sh $s 'getprop ro.product.model') + ' Android ' + (Sh $s 'getprop ro.build.version.release') + ' ' + ($s -replace ':.*','' -replace '^adb-','')
   Write-Host "`n===== $($r.Celular) =====" -ForegroundColor Cyan
 
   Write-Host '1/4 Instalando...'
@@ -63,14 +64,19 @@ function Setup-Phone($s) {
 
   Write-Host '2/4 Permissoes...'
   $fail = @()
-  foreach ($p in 'ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','ACCESS_BACKGROUND_LOCATION','POST_NOTIFICATIONS','BLUETOOTH_CONNECT') {
+  $sdk = [int](Sh $s 'getprop ro.build.version.sdk')
+  $plist = @('ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION')
+  if ($sdk -ge 29) { $plist += 'ACCESS_BACKGROUND_LOCATION' }
+  if ($sdk -ge 31) { $plist += 'BLUETOOTH_CONNECT' }
+  if ($sdk -ge 33) { $plist += 'POST_NOTIFICATIONS' }
+  foreach ($p in $plist) {
     if (Sh $s "pm grant $PKG android.permission.$p") { $fail += $p } }
-  foreach ($op in 'REQUEST_INSTALL_PACKAGES','GET_USAGE_STATS','RUN_ANY_IN_BACKGROUND','RUN_IN_BACKGROUND') { Sh $s "appops set $PKG $op allow" | Out-Null }
-  Sh $s "cmd deviceidle whitelist +$PKG" | Out-Null
+  foreach ($op in 'REQUEST_INSTALL_PACKAGES','GET_USAGE_STATS','RUN_ANY_IN_BACKGROUND','RUN_IN_BACKGROUND') { Sh $s "appops set $PKG $op allow" 2>$null | Out-Null }
+  Sh $s "dumpsys deviceidle whitelist +$PKG" | Out-Null
   $r.Permissoes = if ($fail) {"falhou: $($fail -join ',')"} else {'OK'}
 
   Write-Host '3/4 Contas...'
-  $already = (Sh $s 'dpm list-owners') -match $PKG
+  $already = Is-Owner $s
   if (-not $already) {
     for ($t=0; $t -lt 3; $t++) {
       $acc = Sh $s 'dumpsys account' | Select-String 'Account \{name=([^,]+), type=([^}]+)\}' -AllMatches |
@@ -106,13 +112,14 @@ while ($true) {
     $m = Sh $devs[$i] 'getprop ro.product.model'
     $v = Sh $devs[$i] "dumpsys package $PKG" | Select-String 'versionName=(\S+)' | Select-Object -First 1
     $ver = if ($v) { 'Monitor ' + $v.Matches[0].Groups[1].Value } else { 'sem Monitor' }
-    $own = if ((Sh $devs[$i] 'dpm list-owners') -match $PKG) {' | Device Owner'} else {''}
+    $own = if (Is-Owner $devs[$i]) {' | Device Owner'} else {''}
+    $andv = 'Android ' + (Sh $devs[$i] 'getprop ro.build.version.release')
     $via = if ($devs[$i] -match '[:.]') {'Wi-Fi'} else {'CABO'}
-    Write-Host ("  [{0}] {1}  {2}  {3}  ({4}{5})" -f ($i+1), $m, $via, ($devs[$i] -replace ':.*',''), $ver, $own)
+    Write-Host ("  [{0}] {1}  {2}  {3}  {4}  ({5}{6})" -f ($i+1), $m, $andv, $via, ($devs[$i] -replace ':.*',''), $ver, $own)
   }
   $na = & $adb devices | Where-Object { $_ -match 'unauthorized' }
   if ($na) { Write-Host '  ! Tem celular esperando: toque em PERMITIR na tela do celular e aperte Enter aqui.' -ForegroundColor Yellow }
-  Write-Host '  Cabo USB: ligue a Depuracao USB no celular. Se nao aparecer, instale o driver USB da Samsung.' -ForegroundColor DarkGray
+  Write-Host '  Cabo USB: ligue a Depuracao USB no celular. Se nao aparecer, falta o driver USB da marca (Samsung, LG...).' -ForegroundColor DarkGray
   Write-Host ''
   Write-Host '  Numero (ex: 1 ou 1,3) = preparar esses     T = todos'
   Write-Host '  N = parear celular novo     Enter = procurar de novo     S = sair'
