@@ -125,12 +125,15 @@ create or replace function public.abt_detectar(p_de date, p_ate date)
 returns table (viagem_id text, regra text, gravidade text, data_local date, hora time, frota text, motorista text,
                linha text, tipo text, tipolinha text, ocupacao int, problema text, sugestao text)
 language sql stable security definer set search_path = public as $$
-with cfg as (select * from abt_config where id = 1),
+with cfg as (select c.*, public._abt_vigiadas() as vg from abt_config c where id = 1),   -- vg = rotas vigiadas (null = todas)
 base as (
   select v.id, v.data_local, v.hora_saida as hora, v.saida_ts, v.chegada_ts, trim(v.frota) as frota,
          upper(trim(v.motorista)) as motorista, _abt_lin(v.linha) as linha, upper(trim(v.tipo)) as tipo,
          upper(trim(coalesce(v.tipolinha, ''))) as tipolinha, v.ocupacao,
-         case when v.hora_saida < '11:00' then 'M' else 'T' end as per
+         case when v.hora_saida < '11:00' then 'M' else 'T' end as per,
+         -- próxima abertura do mesmo carro/sentido/grupo no dia (para "abriu sem ler e reabriu logo depois")
+         lead(v.saida_ts) over (partition by v.data_local, trim(v.frota), upper(trim(v.tipo)), upper(trim(coalesce(v.tipolinha, '')))
+                                order by v.saida_ts) as prox_ts
   from (select distinct on (coalesce(x.frota, x.placa), x.saida_ts) x.*      -- se a TFleet corrigiu o sentido/rota,
           from viagens x                                                      -- vale só a versão mais nova da viagem
          where x.data_local between p_de - 30 and p_ate
@@ -161,15 +164,14 @@ v as (                       -- só o período pedido, com o sentido "corrigido"
                       and abs(extract(epoch from b.hora) / 60 - s.m) > 150 then o.tipo end
            from med s join med o on o.linha = s.linha and o.tipolinha = s.tipolinha and o.tipo <> s.tipo and o.n >= 3
           where s.linha = b.linha and s.tipolinha = b.tipolinha and s.tipo = b.tipo and s.n >= 3 limit 1)
-    end as tipo_certo
+    end as tipo_certo,
+    (cfg.vg is null or b.linha = any (cfg.vg)) as vig     -- só as rotas vigiadas viram caso (filtra cedo: deixa rápido)
   from base b cross join cfg
   where b.data_local between p_de and p_ate
     -- abriu SEM ler ninguém, fechou e abriu de novo logo depois (outra rota, ou a mesma com KM/horário certo):
     -- o motorista corrigiu, não é erro
-    and not (coalesce(b.ocupacao, 0) = 0 and exists (
-          select 1 from base c where c.data_local = b.data_local and c.frota = b.frota and c.tipo = b.tipo
-             and c.tipolinha = b.tipolinha and c.saida_ts > b.saida_ts
-             and c.saida_ts - b.saida_ts < make_interval(mins => cfg.min_duas_rotas)))
+    and not (coalesce(b.ocupacao, 0) = 0 and b.frota is not null and b.prox_ts > b.saida_ts
+             and b.prox_ts - b.saida_ts < make_interval(mins => cfg.min_duas_rotas))
 ),
 v2 as (select v.*, coalesce(v.tipo_certo, v.tipo) as tipo_ef,
               case when coalesce(v.tipo_certo, v.tipo) = 'IDA' and v.tipolinha like 'ADM%' then 'M'
@@ -183,7 +185,7 @@ r1 as (
            case when v.tipolinha like 'ADM%' then case when v.tipo = 'IDA' then ' (à tarde)' else ' (de manhã)' end
                 else ' (horário de ' || v.tipo_certo || ' nesse turno)' end as problema,
          'Deveria ser ' || v.tipo_certo || '. Do jeito que está, a rota aparece como se tivesse ido 2 vezes.' as sugestao
-  from v where v.tipo_certo is not null
+  from v where v.tipo_certo is not null and v.vig
 ),
 r2 as (
   select v.id, '2 ROTA ESPECIAL', 'alta',
@@ -191,6 +193,7 @@ r2 as (
          'Nesse horário deveria ser aberta como ' || e.correta || '.'
   from v join abt_especiais e on e.ativo and v.linha like '%' || _abt_lin(e.linha) || '%'
    and (e.tipo is null or upper(e.tipo) = v.tipo) and v.hora between e.das and e.ate
+  where v.vig
 ),
 r3 as (                      -- mesma rota + sentido no mesmo carro de novo, 3 h ou mais depois, sem outra regra que explique:
                              -- uma das duas deveria ser o outro sentido. Reaberta logo depois (KM/horário) não conta.
@@ -199,7 +202,7 @@ r3 as (                      -- mesma rota + sentido no mesmo carro de novo, 3 h
          'Uma das duas deveria ser ' || case when x.tipo = 'IDA' then 'VOLTA' else 'IDA' end || '. Conferir com o motorista qual era.'
   from (select v.*, lag(v.hora) over w as ant, lag(v.id) over w as ant_id, lag(v.saida_ts) over w as ant_ts
           from v window w as (partition by v.data_local, v.frota, v.linha, v.tipolinha, v.tipo order by v.saida_ts)) x
-  where x.ant_id is not null and x.saida_ts - x.ant_ts >= interval '3 hours'
+  where x.vig and x.ant_id is not null and x.saida_ts - x.ant_ts >= interval '3 hours'
     and not exists (select 1 from r1 where r1.id in (x.id, x.ant_id))
     and not exists (select 1 from r2 where r2.id in (x.id, x.ant_id))
 ),
@@ -210,7 +213,7 @@ grp as (                     -- mesma rota + sentido (corrigido) + período, car
   window pp as (partition by v2.data_local, v2.linha, v2.tipolinha, v2.tipo_ef, v2.per_ef)
 ),
 dono as (
-  select distinct on (data_local, linha, tipolinha, tipo_ef, per_ef) id as dono_id, data_local, linha, tipolinha, tipo_ef, per_ef
+  select distinct on (data_local, linha, tipolinha, tipo_ef, per_ef) id as dono_id, frota as dono_frota, data_local, linha, tipolinha, tipo_ef, per_ef
   from grp where varios
   order by data_local, linha, tipolinha, tipo_ef, per_ef, costume desc, coalesce(ocupacao, 0) desc, hora
 ),
@@ -235,7 +238,7 @@ r4 as (
   left join lateral (select o.linha, o.tipo_ef from v2 o           -- o que o mesmo carro/motorista abriu no outro sentido do dia
                       where o.data_local = g.data_local and o.frota = g.frota and o.motorista = g.motorista
                         and o.tipolinha = g.tipolinha and o.tipo_ef <> g.tipo_ef order by o.hora limit 1) op on g.tipolinha like 'ADM%'
-  where g.frota <> (select frota from grp where id = d.dono_id)
+  where g.vig and g.frota <> d.dono_frota
 ),
 r5 as (                      -- mesmo carro, 2 rotas diferentes no mesmo sentido, em menos de X min: a 1ª costuma ser a errada
   select a.id, '5 DUAS ROTAS', 'media',
@@ -249,7 +252,7 @@ r5 as (                      -- mesmo carro, 2 rotas diferentes no mesmo sentido
   from v a join v b on b.data_local = a.data_local and b.frota = a.frota and b.tipo = a.tipo and b.tipolinha = a.tipolinha
    and b.linha <> a.linha and b.saida_ts > a.saida_ts
    and b.saida_ts - a.saida_ts < make_interval(mins => (select min_duas_rotas from cfg))
-   and coalesce(a.ocupacao, 0) > 0
+   and coalesce(a.ocupacao, 0) > 0 and a.vig
   left join hab h on h.motorista = a.motorista and h.tipolinha = a.tipolinha
 ),
 r6 as (                      -- mesmo motorista em 2 carros ao mesmo tempo
@@ -259,14 +262,14 @@ r6 as (                      -- mesmo motorista em 2 carros ao mesmo tempo
   from v a join v b on b.motorista = a.motorista and a.motorista <> '' and b.frota <> a.frota and b.saida_ts > a.saida_ts
    and case when a.chegada_ts is not null then b.saida_ts < a.chegada_ts
             else b.saida_ts - a.saida_ts < make_interval(mins => (select min_dois_carros from cfg)) end
+  where b.vig
 ),
 todas as (select * from r1 union all select * from r2 union all select * from r3
           union all select * from r4 union all select * from r5 union all select * from r6)
 select t.id, t.regra, t.grav, v.data_local, v.hora, v.frota, v.motorista, v.linha, v.tipo, v.tipolinha, v.ocupacao,
        t.problema, t.sugestao
 from todas t join v on v.id = t.id
-cross join (select public._abt_vigiadas() as l) vg
-where vg.l is null or v.linha = any (vg.l)          -- só as rotas escolhidas em "Rotas vigiadas" (Visitas)
+where v.vig                                         -- só as rotas escolhidas em "Rotas vigiadas" (Visitas)
 order by v.data_local desc, v.hora, t.regra;
 $$;
 revoke execute on function public.abt_detectar(date, date) from public, anon, authenticated;
