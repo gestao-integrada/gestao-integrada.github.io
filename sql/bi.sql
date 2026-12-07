@@ -535,6 +535,11 @@ begin
     select device_id, null, ts, lat, lon from samples
     where ts >= ini - interval '1 hour' and ts < ini + interval '1 day'
       and lat is not null and lon is not null and not (lat = 0 and lon = 0);
+  -- GPS completo trazido de volta do arquivo do Drive (bi-tempo-rota-drive.gs), quando existir para o dia
+  if not exists (select 1 from _bi_raw where ts >= ini) and to_regclass('public.bi_tr_raw') is not null
+     and exists (select 1 from bi_tr_raw where dia = p_dia) then
+    insert into _bi_raw select device_id, public.normaliza_tag(device_name), ts, lat, lon from bi_tr_raw where dia = p_dia;
+  end if;
   if not exists (select 1 from _bi_raw where ts >= ini) and to_regclass('public.samples_gps') is not null then
     denso := false;
     truncate _bi_raw;
