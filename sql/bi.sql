@@ -564,12 +564,12 @@ begin
   delete from _bi_s where ts < ini;
   -- caixa da cerca alargada pela margem (metros → graus)
   with mg as (select coalesce((select margem_m from bi_config where id = 1), 30)::float8 as m),
-  c as (select id, poly, mg.m,
+  c as (select id, poly, mg.m, finalidade,
                lat_min - mg.m / 110540.0 as lat_min, lat_max + mg.m / 110540.0 as lat_max,
                lon_min - mg.m / (111320.0 * cos(radians(lat_min))) as lon_min, lon_max + mg.m / (111320.0 * cos(radians(lat_min))) as lon_max
         from bi_cercas, mg where id = any (p_cercas) and poly is not null),
   p as (
-    select c.id as cid, s.device_id, s.frota, s.ts, s.ts0,
+    select c.id as cid, s.device_id, s.frota, s.ts, s.ts0, c.finalidade,
            (s.lat  between c.lat_min and c.lat_max and s.lon  between c.lon_min and c.lon_max
             and (public._bi_dentro(s.lat, s.lon, c.poly) or public._bi_dist_m(s.lat, s.lon, c.poly) <= c.m)) as dentro,
            (s.lat0 between c.lat_min and c.lat_max and s.lon0 between c.lon_min and c.lon_max
@@ -579,7 +579,9 @@ begin
         or (s.lat0 between c.lat_min and c.lat_max and s.lon0 between c.lon_min and c.lon_max))
   )
   insert into bi_cerca_eventos (cerca_id, dia, frota, device_id, tipo, ts, gap_min)
-  select cid, p_dia, frota, device_id, case when dentro then 'entrada' else 'saida' end, ts,
+  select cid, p_dia, frota, device_id, case when dentro then 'entrada' else 'saida' end,
+         -- roteirização com GPS espaçado (dias antigos, 1 ponto a cada 5 min): hora = meio do intervalo (estimada)
+         case when finalidade = 'roteiro' and ts - ts0 > interval '3 minutes' then ts0 + (ts - ts0) / 2 else ts end,
          round((extract(epoch from ts - ts0) / 60.0)::numeric, 1)
   from p where dentro is distinct from coalesce(antes, false)   -- 1ª posição do celular já dentro da cerca = entrada
   on conflict do nothing;
@@ -588,16 +590,18 @@ begin
   -- Se o trecho entre duas posições seguidas (até 3 min) atravessa a cerca, grava entrada/saída na hora interpolada.
   with mg as (select coalesce((select margem_m from bi_config where id = 1), 30)::float8 as m),
   c as (select id, poly, mg.m,
-               lat_min - mg.m / 110540.0 as lat_min, lat_max + mg.m / 110540.0 as lat_max,
-               lon_min - mg.m / (111320.0 * cos(radians(lat_min))) as lon_min, lon_max + mg.m / (111320.0 * cos(radians(lat_min))) as lon_max
+               lat_min - 250 / 110540.0 as lat_min, lat_max + 250 / 110540.0 as lat_max,
+               lon_min - 250 / (111320.0 * cos(radians(lat_min))) as lon_min, lon_max + 250 / (111320.0 * cos(radians(lat_min))) as lon_max
         from bi_cercas, mg where id = any (p_cercas) and finalidade = 'roteiro' and poly is not null and cardinality(poly) >= 6),
   sg as (
-    select c.id as cid, c.poly, c.m, s.device_id, s.frota, s.ts, s.ts0, s.lat, s.lon, s.lat0, s.lon0, public._bi_m(s.lat0, s.lon0, s.lat, s.lon) as d
-    from _bi_s s join c on s.frota is not null and s.ts0 is not null and s.ts - s.ts0 <= interval '3 minutes'
+    select c.id as cid, c.poly, case when s.ts - s.ts0 > interval '3 minutes' then greatest(c.m, 250) else c.m end as m, s.device_id, s.frota, s.ts, s.ts0, s.lat, s.lon, s.lat0, s.lon0, public._bi_m(s.lat0, s.lon0, s.lat, s.lon) as d
+    from _bi_s s join c on s.frota is not null and s.ts0 is not null and s.ts - s.ts0 <= interval '12 minutes'
       and least(s.lat, s.lat0) <= c.lat_max and greatest(s.lat, s.lat0) >= c.lat_min
       and least(s.lon, s.lon0) <= c.lon_max and greatest(s.lon, s.lon0) >= c.lon_min
     where not (public._bi_dentro(s.lat, s.lon, c.poly) or public._bi_dist_m(s.lat, s.lon, c.poly) <= c.m)
-      and not (public._bi_dentro(s.lat0, s.lon0, c.poly) or public._bi_dist_m(s.lat0, s.lon0, c.poly) <= c.m)),
+      and not (public._bi_dentro(s.lat0, s.lon0, c.poly) or public._bi_dist_m(s.lat0, s.lon0, c.poly) <= c.m)
+      -- cuidado: com margem de 250 m a ponta pode estar "perto"; nesse caso o evento normal já cobre
+      ),
   hit as (
     select sg.cid, sg.device_id, sg.frota, sg.ts, sg.ts0, min(k)::float8 / nn.n as kmin, max(k)::float8 / nn.n as kmax
     from sg cross join lateral (select greatest(2, least(80, ceil(sg.d / 15.0)))::int as n) nn
