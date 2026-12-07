@@ -1,6 +1,4 @@
 # Instala/atualiza o Monitor Frota em todos os celulares conectados por depuracao Wi-Fi.
-# Uso:  instalar-todos.bat            (acha e instala)
-#       instalar-todos.bat -Parear    (pareia um celular novo com codigo antes)
 param([switch]$Parear)
 $ErrorActionPreference = 'Continue'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -24,21 +22,32 @@ $apk = Join-Path $dir 'monitor-frota.apk'
 if (-not (Test-Path $apk)) { Write-Host 'Baixando APK...'; Invoke-WebRequest $APK_URL -OutFile $apk }
 Write-Host ("APK: {0} ({1:N0} KB)" -f $apk, ((Get-Item $apk).Length/1KB))
 
-# 3) Parear celular novo (Android 11+: Depuracao sem fio > Parear com codigo)
-if ($Parear) {
-  do {
-    $hp = Read-Host 'IP:porta de PAREAMENTO mostrado no celular (Enter p/ sair)'
-    if ($hp) { $code = Read-Host 'Codigo de 6 digitos'; & $adb pair $hp $code
-      $cp = Read-Host 'Agora o IP:porta da tela Depuracao sem fio (Endereco IP e porta)'; if ($cp) { & $adb connect $cp } }
-  } while ($hp)
+# 3) Parear celulares (so precisa do codigo de 6 numeros; o resto o script acha)
+$env:ADB_MDNS_OPENSCREEN = '1'
+& $adb kill-server | Out-Null; & $adb start-server | Out-Null
+function Find-Mdns($tipo) {
+  & $adb mdns services | Select-String $tipo | ForEach-Object {
+    ($_.Line -split '\s+') | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+:\d+$' } } | Select-Object -Unique
+}
+while ($true) {
+  Write-Host ''
+  Write-Host 'CELULAR NOVO: Depuracao sem fio > Parear dispositivo com codigo de pareamento.' -ForegroundColor Yellow
+  $code = Read-Host 'Digite SO o codigo de 6 numeros (ou so Enter para instalar)'
+  if (-not $code) { break }
+  $code = $code.Trim(); $ok = $false
+  for ($i=0; $i -lt 15 -and -not $ok; $i++) {
+    foreach ($hp in (Find-Mdns '_adb-tls-pairing')) {
+      $o = (& $adb pair $hp $code 2>&1) -join ' '; Write-Host $o
+      if ($o -match 'Successfully') { $ok = $true; break }
+    }
+    if (-not $ok) { Start-Sleep 2 }
+  }
+  if ($ok) { Write-Host 'PAREADO!' -ForegroundColor Green } else { Write-Host 'Nao achei o celular. Deixe a janelinha do codigo aberta e tente de novo.' -ForegroundColor Red }
 }
 
-# 4) Achar celulares: mDNS (depuracao sem fio) + porta 5555 na rede do hotspot
+# 4) Conectar: mDNS (depuracao sem fio) + porta 5555 na rede do hotspot
 Write-Host 'Procurando celulares...'
-& $adb mdns services | Select-String '_adb-tls-connect' | ForEach-Object {
-  $hp = ($_.Line -split '\s+') | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+:\d+$' } | Select-Object -First 1
-  if ($hp) { & $adb connect $hp | Out-Null }
-}
+for ($i=0; $i -lt 5; $i++) { foreach ($hp in (Find-Mdns '_adb-tls-connect')) { & $adb connect $hp | Out-Null }; Start-Sleep 1 }
 $nets = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
   Where-Object { $_.IPAddress -like '192.168.137.*' }   # rede padrao do hotspot do Windows
 foreach ($n in $nets) {
