@@ -107,8 +107,12 @@ while ($true) {
     $v = Sh $devs[$i] "dumpsys package $PKG" | Select-String 'versionName=(\S+)' | Select-Object -First 1
     $ver = if ($v) { 'Monitor ' + $v.Matches[0].Groups[1].Value } else { 'sem Monitor' }
     $own = if ((Sh $devs[$i] 'dpm list-owners') -match $PKG) {' | Device Owner'} else {''}
-    Write-Host ("  [{0}] {1}  {2}  ({3}{4})" -f ($i+1), $m, ($devs[$i] -replace ':.*',''), $ver, $own)
+    $via = if ($devs[$i] -match '[:.]') {'Wi-Fi'} else {'CABO'}
+    Write-Host ("  [{0}] {1}  {2}  {3}  ({4}{5})" -f ($i+1), $m, $via, ($devs[$i] -replace ':.*',''), $ver, $own)
   }
+  $na = & $adb devices | Where-Object { $_ -match 'unauthorized' }
+  if ($na) { Write-Host '  ! Tem celular esperando: toque em PERMITIR na tela do celular e aperte Enter aqui.' -ForegroundColor Yellow }
+  Write-Host '  Cabo USB: ligue a Depuracao USB no celular. Se nao aparecer, instale o driver USB da Samsung.' -ForegroundColor DarkGray
   Write-Host ''
   Write-Host '  Numero (ex: 1 ou 1,3) = preparar esses     T = todos'
   Write-Host '  N = parear celular novo     Enter = procurar de novo     S = sair'
