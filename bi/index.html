@@ -267,11 +267,19 @@ async function carregar(){
     let aviso="";
     if(ABA==="horarios"||ABA==="roteiro")aviso=await processarCercas(de,ate);
     DADOS=await rpc("bi_dados",{p_token:TOKEN,p_painel:ABA,p_de:de,p_ate:ate,p_filtros:filtros()});
-    if(ABA==="horarios"){HM=null;try{HM=await rpc("bi_horarios_motorista",{p_token:TOKEN,p_de:de,p_ate:ate})}catch(e){HM=null}juntaMot(DADOS.linhas||[])}
+    if(ABA==="horarios"){HM=null;try{HM=await rpc("bi_horarios_motorista",{p_token:TOKEN,p_de:de,p_ate:ate})}catch(e){HM=null}juntaMot(DADOS.linhas||[]);await juntaTempoRota(DADOS.linhas||[],de,ate)}
     ({ocupacao:telaOcupacao,horarios:telaHorarios,roteiro:telaRoteiro,fora_rota:telaFora,viagens:telaViagens,custo:telaCusto,nao_cad:telaNaoCad,mapa_rotas:telaMapaRotas}[ABA]||(()=>{}))(DADOS);
     if(aviso)$("painel").insertAdjacentHTML("afterbegin",'<div class="note" style="color:#b45309">'+esc(aviso)+'</div>');
   }catch(err){$("painel").innerHTML='<div class="vazio">Erro: '+esc(err.message)+'</div>'}
 }
+// tempo de rota na cidade: roteirização "TEMPO DE ROTA" (saída da cerca 1 até a entrada na cerca 2), ligado à viagem de IDA
+let TR=null;
+async function juntaTempoRota(L,de,ate){TR=null;try{TR=await rpc("bi_tempo_rota",{p_token:TOKEN,p_de:de,p_ate:ate})}catch(e){TR=null;return}
+  const m={};(TR.viagens||[]).forEach(t=>m[t.data+"|"+t.frota+"|"+t.linha]=t);
+  const rt={};(TR.roteiros||[]).forEach(r=>rt[r.roteiro]=r);
+  L.forEach(x=>{const t=x.tipo==="IDA"&&m[x.data+"|"+x.frota+"|"+x.linha];if(t){x.tr=Object.assign({},t,{rt:rt[t.roteiro]});x.tr_min=t.min}})}
+const trTxt=x=>x&&x.tr?x.tr.min+" min":"—";
+const trTit=x=>x&&x.tr?"saiu da "+x.tr.rt.a.nome+" "+minLocal(x.tr.ini)+" → passou na "+x.tr.rt.b.nome+" "+minLocal(x.tr.fim):"";
 async function processarCercas(de,ate){
   let aviso="";
   for(let i=0;i<80;i++){
@@ -470,6 +478,7 @@ function telaHorarios(d){
   tabela("tHor",[{k:"data",t:"Data",f:dBR},{k:"cerca",t:"Cerca"},{k:"regra",t:"Regra"},{k:"linha",t:"Linha",w:1},{k:"tipo",t:"Sentido"},{k:"frota",t:"Carro"},
     {k:"motorista",t:"Motorista",f:v=>esc(nomeCurto(v))},{k:"prevista",t:"Previsto"},{k:"hora_real",t:"Hora real",f:(v,r)=>esc(v||"—")+(r.monitor_gap>5?' <span class="note" title="o celular ficou '+r.monitor_gap+' min sem mandar posição antes">±'+Math.round(r.monitor_gap)+'min</span>':"")},
     {k:"origem",t:"De onde veio"},{k:"dif",t:"Diferença (min)",num:1,f:v=>v==null?"—":(v>0?"+":"")+v},{k:"status",t:"Situação",f:v=>'<span class="chip '+(ST[v]||"c-gry")+'">'+esc(v)+'</span>'},
+    {k:"tr_min",t:"Tempo de rota na cidade",num:1,f:(v,x)=>x.tr?'<span title="'+esc(trTit(x))+'">'+esc(trTxt(x))+'</span>':"—"},
     {k:"ocupacao",t:"Passageiros",num:1},{k:"monitor",t:"Hora Monitor"},{k:"tfleet",t:"Hora TFleet"},
     {k:"hora_mot",t:"Hora motorista",f:v=>esc(v||"—")},{k:"aviso",t:"Aviso do motorista",f:avisoF}],
     Lf.slice().sort((a,b)=>(PIOR[a.status]??9)-(PIOR[b.status]??9)||Math.abs(b.dif||0)-Math.abs(a.dif||0)),"horarios_entrada_saida");
@@ -493,6 +502,8 @@ $("painel").addEventListener("click",e=>{const el=e.target.closest("[data-rmp]")
   mapaViagem(x)});
 let ROT_SEL="",ROT_D=null;
 function telaRoteiro(d){ROT_MP=[];ROT_D=d;
+  // a roteirização "TEMPO DE ROTA" aparece no painel Horários (tempo de rota na cidade), não aqui
+  const semTR=x=>!/TEMPO DE ROTA/i.test(x.roteiro||"");d=Object.assign({},d,{pontos:(d.pontos||[]).filter(semTR),linhas:(d.linhas||[]).filter(semTR)});
   if(!d.cercas){$("painel").innerHTML='<div class="vazio">Nenhuma roteirização ainda. Em <b>Cercas dos turnos</b>, clique em <b>+ Nova roteirização</b>.</div>';return}
   // filtro Roteirização (só nesta aba): escolhe uma ou todas
   const NOMES=[...new Set((d.pontos||[]).map(p=>p.roteiro))].sort((a,b)=>a.localeCompare(b,"pt-BR"));if(ROT_SEL&&!NOMES.includes(ROT_SEL))ROT_SEL="";
@@ -526,14 +537,15 @@ function resumoRotas(L,sent){
   RR[sent]=Object.values(g).map(r=>{const n=r.v.length,c={ok:0,ad:0,at:0,sd:0};const difs=[];
     r.v.forEach(x=>{if(x.status==="no horário")c.ok++;else if(x.status==="adiantado")c.ad++;else if(x.status==="atrasado")c.at++;else c.sd++;if(x.dif!=null)difs.push(x.dif)});
     r.n=n;r.c=c;r.media=difs.length?Math.round(difs.reduce((a,b)=>a+b,0)/difs.length):null;
-    r.pior=difs.length?difs.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a):null;r.prob=(c.ad+c.at)/Math.max(1,n-c.sd);r.pctOk=c.ok/Math.max(1,n);return r});
+    r.pior=difs.length?difs.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a):null;
+    const tr=r.v.filter(x=>x.tr).map(x=>x.tr.min);r.trN=tr.length;r.tr=tr.length?Math.round(tr.reduce((a,b)=>a+b,0)/tr.length):null;r.trMax=tr.length?Math.max(...tr):null;r.trMin=tr.length?Math.min(...tr):null;r.prob=(c.ad+c.at)/Math.max(1,n-c.sd);r.pctOk=c.ok/Math.max(1,n);return r});
   RR[sent].forEach(r=>HR_GRUPOS[r.k]=r);
   if(!RR_ST[sent])RR_ST[sent]={k:"prob",d:-1};
   return'<div id="rr_'+sent+'">'+tabRR(sent)+'</div>';
 }
-const RR_COLS=[{k:"linha",t:"Rota"},{k:"prev",t:"Previsto"},{k:"n",t:"Viagens"},{k:"prob",t:"Situação"},{k:"media",t:"Em média"},{k:"pior",t:"Pior caso"}];
+const RR_COLS=[{k:"linha",t:"Rota"},{k:"prev",t:"Previsto"},{k:"n",t:"Viagens"},{k:"tr",t:"Tempo de rota na cidade"},{k:"prob",t:"Situação"},{k:"media",t:"Em média"},{k:"pior",t:"Pior caso"}];
 function tabRR(sent){
-  const st=RR_ST[sent],val=(r,k)=>k==="pior"||k==="media"?(r[k]==null?-1:Math.abs(r[k])):r[k];
+  const st=RR_ST[sent],val=(r,k)=>k==="pior"||k==="media"||k==="tr"?(r[k]==null?-1:Math.abs(r[k])):r[k];
   const rows=RR[sent].slice().sort((a,b)=>{const x=val(a,st.k),y=val(b,st.k);
     return(typeof x==="string"?String(x).localeCompare(String(y),"pt-BR"):(x-y))*st.d||(b.prob-a.prob)});
   const seg=(n,tot,cor)=>n?'<i style="width:'+(100*n/tot).toFixed(1)+'%;background:'+cor+'" title="'+n+'"></i>':'';
@@ -541,6 +553,7 @@ function tabRR(sent){
     +'<div class="tb"><table class="dt"><thead><tr>'+RR_COLS.map(c=>'<th data-rrs="'+sent+'" data-rrk="'+c.k+'" style="cursor:pointer;'+(c.k==="prob"?"min-width:170px":"")+'">'+c.t+(st.k===c.k?(st.d>0?" ▲":" ▼"):"")+'</th>').join("")+'</tr></thead><tbody>'
     +rows.map(r=>'<tr class="dr" data-hr="'+esc(r.k)+'" title="clique para ver viagem por viagem e o mapa"><td class="w"><b>'+esc(r.linha)+'</b></td>'
       +'<td>'+esc(r.prev)+'<div class="note">tolerância −'+r.ta+'/+'+r.td+' min</div></td><td class="n">'+r.n+'</td>'
+      +'<td>'+(r.tr==null?'<span class="note">—</span>':'<b>'+r.tr+' min</b><div class="note">média de '+r.trN+' viagem(ns)'+(r.trN>1?' · '+r.trMin+' a '+r.trMax+' min':'')+'</div>')+'</td>'
       +'<td><div class="pilha">'+seg(r.c.ok,r.n,"#16a34a")+seg(r.c.ad,r.n,"#d97706")+seg(r.c.at,r.n,"#dc2626")+seg(r.c.sd,r.n,"#cbd5e1")+'</div>'
       +'<div class="note">'+[r.c.ok&&r.c.ok+" no horário",r.c.ad&&r.c.ad+" adiant.",r.c.at&&r.c.at+" atras.",r.c.sd&&r.c.sd+" sem hora"].filter(Boolean).join(" · ")+'</div></td>'
       +'<td>'+(r.media==null?"—":'<span class="chip '+(r.media<-r.ta?"c-warn":r.media>r.td?"c-bad":"c-ok")+'">'+difTxt(r.media)+'</span>')+'</td>'
@@ -559,8 +572,9 @@ $("painel").addEventListener("click",e=>{const el=e.target.closest("[data-hr]");
     .sort((a,b)=>String(b.data).localeCompare(String(a.data)));
   $("ovC").innerHTML='<div id="ovMapW" class="hidden" style="margin:8px 0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b id="ovMapT"></b>'
     +'<label class="note" style="margin-left:auto">Mostrar <select id="ovJan"><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">1 hora</option></select> antes e depois</label></div>'
-    +'<div id="ovMapa" style="height:380px;border-radius:10px;border:1px solid var(--line)"></div><div class="note" id="ovMapN" style="margin-top:4px"></div></div><div id="ovJus" class="hidden"></div><div id="ovTab"></div>';
-  tabela("ovTab",[{k:"data",t:"Data",f:dBR},{k:"frota",t:"Carro"},{k:"motorista",t:"Motorista",f:v=>esc(nomeCurto(v))},{k:"frase",t:"O que aconteceu",w:1},
+    +'<div id="ovMapa" style="height:380px;border-radius:10px;border:1px solid var(--line)"></div><div class="note" id="ovMapN" style="margin-top:4px"></div></div>'
+    +'<div id="ovMap2W" class="hidden" style="margin:12px 0 8px"><b id="ovMap2T"></b><div id="ovMapa2" style="height:380px;border-radius:10px;border:1px solid var(--line);margin-top:6px"></div><div class="note" id="ovMap2N" style="margin-top:4px"></div></div><div id="ovJus" class="hidden"></div><div id="ovTab"></div>';
+  tabela("ovTab",[{k:"data",t:"Data",f:dBR},{k:"frota",t:"Carro"},{k:"motorista",t:"Motorista",f:v=>esc(nomeCurto(v))},{k:"frase",t:"O que aconteceu",w:1},{k:"tr_min",t:"Tempo de rota na cidade",num:1,f:(v,x)=>x.tr?'<span title="'+esc(trTit(x))+'">'+esc(trTxt(x))+'</span>':'<span class="note">—</span>'},
     {k:"status",t:"Situação",f:v=>'<span class="chip '+(ST[v]||"c-gry")+'">'+esc(v)+'</span>'},{k:"prevista",t:"Previsto"},
     {k:"tfleet",t:"Hora TFleet",f:(v,x)=>!v?"—":x.origem&&x.origem.startsWith("TFleet")?"<b>"+esc(v)+"</b> ✔":esc(v)},
     {k:"monitor",t:"Hora Monitor",f:(v,x)=>!v?'<span class="note">sem passagem</span>':x.origem==="Monitor"?"<b>"+esc(v)+"</b> ✔":esc(v)},
@@ -656,6 +670,35 @@ async function mapaViagem(x){
   $("ovMapN").textContent=txt;
   if(b.length)MAPA_OV.fitBounds(b,{padding:[30,30],maxZoom:17});
   setTimeout(()=>MAPA_OV&&MAPA_OV.invalidateSize(),150);
+  mapaTempoRota(x);
+}
+// 2º mapa: trajeto entre a cerca 1 (saída da garagem) e a cerca 2 (saída da cidade) + tempo
+let MAPA_TR=null;
+async function mapaTempoRota(x){
+  const W=$("ovMap2W");if(!W)return;
+  if(MAPA_TR){MAPA_TR.remove();MAPA_TR=null}
+  if(!x.tr){W.classList.remove("hidden");$("ovMap2T").textContent="Tempo de rota na cidade";$("ovMapa2").style.display="none";
+    $("ovMap2N").textContent=x.tipo!=="IDA"?"Só para viagens de IDA.":TR&&(TR.roteiros||[]).length?"Sem passagem medida pelo GPS do Monitor entre "+TR.roteiros.map(r=>r.a.nome+" e "+r.b.nome).join(" / ")+" para este carro neste dia (ou a rota não está marcada na roteirização TEMPO DE ROTA).":"Nenhuma roteirização com o nome TEMPO DE ROTA em Cercas dos turnos.";return}
+  const t=x.tr,rt=t.rt;W.classList.remove("hidden");$("ovMapa2").style.display="";
+  $("ovMap2T").textContent="Tempo de rota na cidade: "+t.min+" min · saiu da "+rt.a.nome+" "+minLocal(t.ini)+" → passou na "+rt.b.nome+" "+minLocal(t.fim);
+  $("ovMap2N").textContent="Carregando o trajeto…";
+  let r;try{r=await rpc("bi_trilha_rota",{p_token:TOKEN,p_frota:x.frota,p_de:new Date(Date.parse(t.ini)-120000).toISOString(),p_ate:new Date(Date.parse(t.fim)+120000).toISOString(),p_cercas:[rt.a.id,rt.b.id]})}
+  catch(err){$("ovMap2N").textContent="Erro: "+err.message;return}
+  MAPA_TR=L.map("ovMapa2").setView(CENTRO,13);
+  L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20,attribution:'© MapTiler © OpenStreetMap'}).addTo(MAPA_TR);
+  const b=[];(r.cercas||[]).forEach(c=>{if(c.pontos&&c.pontos.length>=3){L.polygon(c.pontos,{color:c.cor||"#7c3aed",weight:2,fillOpacity:.2}).bindTooltip(c.nome).addTo(MAPA_TR);b.push(...c.pontos)}});
+  const P=(r.pontos||[]).map(p=>({ll:[p.lat,p.lon],ts:p.ts}));
+  const den=p=>Date.parse(p.ts)>=Date.parse(t.ini)&&Date.parse(p.ts)<=Date.parse(t.fim);
+  if(P.length){L.polyline(P.filter(den).map(p=>p.ll),{color:"#facc15",weight:4,opacity:.95}).addTo(MAPA_TR);
+    P.forEach(p=>{L.circleMarker(p.ll,{radius:4,color:"#fff",weight:1,fillColor:den(p)?"#f59e0b":"#94a3b8",fillOpacity:1}).bindTooltip(minLocal(p.ts)).addTo(MAPA_TR);b.push(p.ll)})}
+  const perto=ts=>P.length?P.reduce((m,p)=>Math.abs(Date.parse(p.ts)-Date.parse(ts))<Math.abs(Date.parse(m.ts)-Date.parse(ts))?p:m,P[0]).ll:null;
+  const et=(ll,txt,cor)=>ll&&L.marker(ll,{icon:L.divIcon({className:"",html:'<div style="background:'+cor+';color:#fff;font:700 11px system-ui;padding:3px 6px;border-radius:6px;white-space:nowrap;border:2px solid #fff;transform:translate(-50%,-130%)">'+txt+'</div>',iconSize:[0,0]})}).addTo(MAPA_TR);
+  et(perto(t.ini),"Saiu "+minLocal(t.ini),"#16a34a");et(perto(t.fim),"Passou "+minLocal(t.fim)+" · "+t.min+" min","#dc2626");
+  const km=P.filter(den).reduce((a,p,i,A)=>i?a+distKm(A[i-1].ll,p.ll):0,0);
+  $("ovMap2N").textContent=P.length?"Linha amarela = trajeto do GPS do Monitor entre as 2 cercas ("+P.filter(den).length+" posições, cerca de "+km.toFixed(1).replace(".",",")+" km). Pontos cinza = 2 min antes e depois. Passe o mouse num ponto para ver a hora."
+    +(P.filter(den).length<5?" Poucas posições nesse trecho: em dias antigos o GPS fica guardado mais espaçado, então o traçado é aproximado.":""):"Sem posições do Monitor nessa janela.";
+  if(b.length)MAPA_TR.fitBounds(b,{padding:[30,30],maxZoom:16});
+  setTimeout(()=>MAPA_TR&&MAPA_TR.invalidateSize(),150);
 }
 
 // uma linha por rota: faixa cinza = previsto ± tolerância, traço = previsto, pontos = horas reais
