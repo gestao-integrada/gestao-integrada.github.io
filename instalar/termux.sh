@@ -80,6 +80,8 @@ setup() {
   r_acc="-"
   if ! is_owner "$s"; then
     for t in 1 2 3; do
+      # conta escondida do Google Meet (nao aparece em Configuracoes > Contas): limpar os dados do Meet remove
+      sh_ "$s" 'dumpsys account' | grep -q 'type=com.google.android.apps.tachyon' && { echo "   limpando conta escondida do Google Meet"; sh_ "$s" 'pm clear com.google.android.apps.tachyon' >/dev/null; sleep 2; }
       acc=$(sh_ "$s" 'dumpsys account' | grep -oE 'Account \{name=[^,]+, type=[^}]+\}' | sort -u)
       [ -z "$acc" ] && break
       echo -e "${Y}Contas no celular:\n$acc${N}"

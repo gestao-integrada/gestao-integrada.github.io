@@ -97,6 +97,7 @@ function Setup-Phone($s) {
   $already = Is-Owner $s
   if (-not $already) {
     for ($t=0; $t -lt 3; $t++) {
+      if ((Sh $s 'dumpsys account') -match 'type=com.google.android.apps.tachyon') { Write-Host '   limpando conta escondida do Google Meet'; Sh $s 'pm clear com.google.android.apps.tachyon' | Out-Null; Start-Sleep 2 }
       $acc = Sh $s 'dumpsys account' | Select-String 'Account \{name=([^,]+), type=([^}]+)\}' -AllMatches |
         ForEach-Object { $_.Matches } | ForEach-Object { "$($_.Groups[2].Value): $($_.Groups[1].Value)" } | Select-Object -Unique
       if (-not $acc) { break }
