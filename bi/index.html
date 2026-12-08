@@ -447,8 +447,10 @@ const STCOR={"no horário":"#16a34a","adiantado":"#d97706","atrasado":"#dc2626"}
 let HM=null;
 const difHM=(a,b)=>{const x=hm2min(a),y=hm2min(b);return x==null||y==null?null:((x-y+720+1440)%1440)-720};
 function juntaMot(L){if(!HM)return;const F={},E={},tol=HM.tol??5;
-  (HM.forms||[]).forEach(f=>{if(!F[f.k])F[f.k]=f});(HM.eventos||[]).forEach(e=>E[e.chave]=e);
-  L.forEach(x=>{const f=F[x.data+"|"+x.linha+"|"+x.tipo+"|"+(x.frota||"")];
+  // mesmo carro/rota/sentido pode ter 2 viagens no dia (1º e 2º turno): casa o Forms com a viagem de hora mais próxima (até 4 h)
+  (HM.forms||[]).forEach(f=>{(F[f.k]=F[f.k]||[]).push(f)});(HM.eventos||[]).forEach(e=>E[e.chave]=e);
+  L.forEach(x=>{const ref=x.hora_real||x.prevista;let f=null,mel=241;
+    (F[x.data+"|"+x.linha+"|"+x.tipo+"|"+(x.frota||"")]||[]).forEach(g=>{const d=ref?difHM(g.hora,ref):0;const a=d==null?240:Math.abs(d);if(a<mel){mel=a;f=g}});
     x.ev=E[x.data+"|"+x.cerca+"|"+x.regra+"|"+(x.frota||"")+"|"+x.tipo]||null;x.forms=f||null;x.hora_mot=f?f.hora:null;
     const verbo=x.tipo==="IDA"?"chegou":"saiu";
     if(f){const dm=x.hora_real?difHM(f.hora,x.hora_real):null;x.dif_mot=dm;
