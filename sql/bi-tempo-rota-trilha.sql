@@ -39,9 +39,18 @@ begin
                           and a.ts < e.ts and a.ts > e.ts - interval '3 hours') s
     where rt.a_id <> rt.b_id and rt.b_id = any (p_cercas) and s.ini is not null
     order by e.frota, s.ini, e.ts),
+  -- VOLTA (08/12): saída da cerca 2 → entrada na cerca 1
+  pasv as (
+    select distinct on (e.frota, s.ini) e.frota, s.ini, e.ts as fim
+    from rt join bi_cerca_eventos e on e.cerca_id = rt.a_id and e.tipo = 'entrada' and e.dia = p_dia
+    cross join lateral (select max(a.ts) as ini from bi_cerca_eventos a
+                        where a.cerca_id = rt.b_id and a.tipo = 'saida' and a.frota = e.frota
+                          and a.ts < e.ts and a.ts > e.ts - interval '3 hours') s
+    where rt.a_id <> rt.b_id and rt.a_id = any (p_cercas) and s.ini is not null
+    order by e.frota, s.ini, e.ts),
   pt as (
     select distinct on (p.frota, p.ini, floor(extract(epoch from s.ts) / 10)) p.frota, p.ini, p.fim, s.ts, s.lat, s.lon
-    from pas p join _bi_s s on s.frota = p.frota and s.ts between p.ini - interval '2 minutes' and p.fim + interval '2 minutes'
+    from (select * from pas union select * from pasv) p join _bi_s s on s.frota = p.frota and s.ts between p.ini - interval '2 minutes' and p.fim + interval '2 minutes'
     order by p.frota, p.ini, floor(extract(epoch from s.ts) / 10), s.ts)
   insert into bi_tr_trilha (frota, ini, fim, dia, pontos)
   select frota, ini, min(fim), p_dia,
