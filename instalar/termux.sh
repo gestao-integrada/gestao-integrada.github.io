@@ -23,7 +23,7 @@ while IFS=$'\t' read -r pkg vc name url; do
   f="apps/$pkg-$vc.apk"; [ -s "$f" ] || { echo "  baixando $name"; curl -sL "$url" -o "$f"; }
 done < apps.tsv
 
-sh_() { adb -s "$1" shell "$2" 2>&1 | tr -d '\r'; }
+sh_() { adb -s "$1" shell "$2" </dev/null 2>&1 | tr -d '\r'; }
 mdns() { adb mdns services 2>/dev/null | grep "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+' | sort -u; }
 
 pair_new() {
