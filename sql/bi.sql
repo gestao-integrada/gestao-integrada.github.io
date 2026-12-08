@@ -519,6 +519,46 @@ begin
   return 'ok';
 end $$;
 
+-- GPS "limpo" do Monitor (08/12/2026). O app manda 2 tipos de posição:
+--  * ponto de ROTA (route_id preenchido): GPS do celular, a cada ~10 s andando;
+--  * amostra de status (a cada 1 min): leva a "melhor posição" do celular, que muitas vezes é a da REDE (antena),
+--    a centenas de metros/quilômetros → os "pulos" para o centro da cidade no mapa.
+-- E o app às vezes regrava uma posição GPS velha (mesma lat/lon, até a 5ª casa, de 20–40 s antes, com velocidade menor) → o traço volta para trás (zigue-zague).
+-- Aqui: amostra de status só vale quando não há ponto de rota a ±90 s (carro parado); posição repetida que não é a
+-- imediatamente anterior (até 10 min) sai.
+create or replace function public._bi_limpa_gps(p_de timestamptz, p_ate timestamptz, p_frota text default null)
+returns table (device_id text, device_name text, ts timestamptz, lat float8, lon float8)
+language sql stable security definer set search_path = public as $$
+  with s as (
+    select s.device_id, s.device_name, s.ts, s.lat::float8 as lat, s.lon::float8 as lon, (s.route_id is not null) as rt
+    from samples s
+    where s.ts >= p_de and s.ts < p_ate and s.lat is not null and s.lon is not null and not (s.lat = 0 and s.lon = 0)
+      and (p_frota is null or public.normaliza_tag(s.device_name) = p_frota)),
+  b as (
+    select s.*, max(case when rt then s.ts end) over (partition by s.device_id order by s.ts) as rprev,
+           min(case when rt then s.ts end) over (partition by s.device_id order by s.ts desc) as rnext
+    from s),
+  c as (
+    select b.*, round(b.lat::numeric, 5) as la5, round(b.lon::numeric, 5) as lo5,
+           lag(round(b.lat::numeric, 5)) over w as la0, lag(round(b.lon::numeric, 5)) over w as lo0,
+           min(b.ts) over (partition by b.device_id, round(b.lat::numeric, 5), round(b.lon::numeric, 5)) as t1
+    from b
+    where b.rt or (coalesce(b.ts - b.rprev > interval '90 seconds', true) and coalesce(b.rnext - b.ts > interval '90 seconds', true))
+    window w as (partition by b.device_id order by b.ts)),
+  d as (
+    select c.device_id, c.device_name, c.ts, c.lat, c.lon from c
+    where c.ts = c.t1 or (c.la5 = c.la0 and c.lo5 = c.lo0) or c.ts - c.t1 > interval '10 minutes'),
+  -- ponto isolado que vai >100 m para fora e o seguinte volta para perto do anterior (vai e volta em segundos)
+  e as (
+    select d.*, lag(d.lat) over w as la1, lag(d.lon) over w as lo1, lead(d.lat) over w as la2, lead(d.lon) over w as lo2
+    from d window w as (partition by d.device_id order by d.ts))
+  select e.device_id, e.device_name, e.ts, e.lat, e.lon from e
+  where not (e.la1 is not null and e.la2 is not null
+             and public._bi_m(e.la1, e.lo1, e.lat, e.lon) > 100 and public._bi_m(e.lat, e.lon, e.la2, e.lo2) > 100
+             and public._bi_m(e.la1, e.lo1, e.la2, e.lo2) < 0.5 * least(public._bi_m(e.la1, e.lo1, e.lat, e.lon), public._bi_m(e.lat, e.lon, e.la2, e.lo2)));
+$$;
+revoke all on function public._bi_limpa_gps(timestamptz, timestamptz, text) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------- entrada / saída pelas cercas
 -- Processa TODAS as cercas pendentes de UM dia numa leitura só das posições do Monitor.
 -- Cada posição é comparada com a anterior do mesmo celular; só os pares perto da cerca (bbox) são testados no polígono.
@@ -532,9 +572,7 @@ begin
   create temp table if not exists _bi_raw (device_id text, frota text, ts timestamptz, lat float8, lon float8) on commit drop;
   truncate _bi_raw;
   insert into _bi_raw
-    select device_id, null, ts, lat, lon from samples
-    where ts >= ini - interval '1 hour' and ts < ini + interval '1 day'
-      and lat is not null and lon is not null and not (lat = 0 and lon = 0);
+    select device_id, null, ts, lat, lon from public._bi_limpa_gps(ini - interval '1 hour', ini + interval '1 day');
   -- GPS completo trazido de volta do arquivo do Drive (bi-tempo-rota-drive.gs), quando existir para o dia
   if not exists (select 1 from _bi_raw where ts >= ini) and to_regclass('public.bi_tr_raw') is not null
      and exists (select 1 from bi_tr_raw where dia = p_dia) then
@@ -1161,9 +1199,7 @@ create or replace function public._bi_gps_frota(f text, p_de timestamptz, p_ate 
 returns table (ts timestamptz, lat float8, lon float8)
 language plpgsql security definer set search_path = public as $$
 begin
-  return query select s.ts, s.lat::float8, s.lon::float8 from samples s
-    where s.ts between p_de and p_ate and s.lat is not null and s.lon is not null and not (s.lat = 0 and s.lon = 0)
-      and public.normaliza_tag(s.device_name) = f;
+  return query select s.ts, s.lat, s.lon from public._bi_limpa_gps(p_de, p_ate, f) s;
   if not found and to_regclass('public.samples_gps') is not null then
     return query select g.ts, g.lat, g.lon from samples_gps g
       where g.frota = f and g.ts between p_de and p_ate and not (g.lat = 0 and g.lon = 0);
