@@ -275,16 +275,17 @@ async function carregar(){
 // tempo de rota na cidade: roteirização "TEMPO DE ROTA" (saída da cerca 1 até a entrada na cerca 2), ligado à viagem de IDA
 let TR=null;
 async function juntaTempoRota(L,de,ate){TR=null;try{TR=await rpc("bi_tempo_rota",{p_token:TOKEN,p_de:de,p_ate:ate})}catch(e){TR=null;return}
-  const m={};(TR.viagens||[]).forEach(t=>m[t.data+"|"+t.frota+"|"+t.linha]=t);
+  const m={};(TR.viagens||[]).forEach(t=>m[t.data+"|"+t.frota+"|"+t.linha+"|"+(t.tipo||"IDA")]=t);
   const rt={};(TR.roteiros||[]).forEach(r=>rt[r.roteiro]=r);
   const md=TR.medias||{};
-  L.forEach(x=>{const t=x.tipo==="IDA"&&m[x.data+"|"+x.frota+"|"+x.linha];if(t){x.tr=Object.assign({},t,{rt:rt[t.roteiro],med:md[t.linha]||null});x.tr.av=avaliaTR(t.min,x.tr.med);x.tr_min=t.min}})}
+  L.forEach(x=>{const t=m[x.data+"|"+x.frota+"|"+x.linha+"|"+x.tipo];if(t){const r=rt[t.roteiro],v=x.tipo==="VOLTA";
+    x.tr=Object.assign({},t,{rt:r,de:v?r.b:r.a,para:v?r.a:r.b,med:md[v?t.linha+"|VOLTA":t.linha]||null});x.tr.av=avaliaTR(t.min,x.tr.med);x.tr_min=t.min}})}
 // compara com a média da rota (últimos 60 dias): até 15% (mínimo 5 min) de diferença = normal
 function avaliaTR(min,med){if(!med||!med.n)return{t:"normal",c:"c-ok",tol:null};const tol=Math.max(5,Math.round(med.media*.15)),d=min-med.media;
   return d>tol?{t:"demorado",c:"c-bad",d,tol}:d<-tol?{t:"rápido",c:"c-blu",d,tol}:{t:"normal",c:"c-ok",d,tol}}
 const trTxt=x=>x&&x.tr?x.tr.min+" min":"—";
 const trCel=x=>!x.tr?'<span class="note">—</span>':'<span title="'+esc(trTit(x)+(x.tr.med?" · média da rota "+x.tr.med.media+" min ("+x.tr.med.n+" viagens)":""))+'"><b>'+(x.tr.est?"≈":"")+x.tr.min+' min</b>'+(x.tr.est?'<span class="note" title="dia com GPS guardado a cada 5 min: hora de saída e passagem estimadas (±3 min)"> estimado</span>':'')+' <span class="chip '+x.tr.av.c+'">'+x.tr.av.t+'</span>'+(x.tr.med?'<div class="note">média da rota '+x.tr.med.media+' min</div>':'')+'</span>';
-const trTit=x=>x&&x.tr?"saiu da "+x.tr.rt.a.nome+" "+minLocal(x.tr.ini)+" → passou na "+x.tr.rt.b.nome+" "+minLocal(x.tr.fim):"";
+const trTit=x=>x&&x.tr?"saiu da "+x.tr.de.nome+" "+minLocal(x.tr.ini)+" → passou na "+x.tr.para.nome+" "+minLocal(x.tr.fim):"";
 async function processarCercas(de,ate){
   let aviso="";
   for(let i=0;i<80;i++){
@@ -458,7 +459,12 @@ function juntaMot(L){if(!HM)return;const F={},E={},tol=HM.tol??5;
       else if(Math.abs(dm)<=tol){x.aviso="bate com o medido";x.aviso_c="c-ok"}
       else{x.aviso="disse que "+verbo+" "+Math.abs(dm)+" min "+(dm<0?"antes":"depois");x.aviso_c="c-warn"}}
     else if(x.status==="atrasado"){x.aviso="atrasou e não informou";x.aviso_c="c-bad"}
-    else{x.aviso="não informou";x.aviso_c="c-gry"}})}
+    else{x.aviso="não informou";x.aviso_c="c-gry"}
+    // Monitor, TFleet e motorista são redundantes: vale a hora (das três) mais perto do previsto (até 3 h)
+    if(f&&x.prevista){const dp=difHM(f.hora,x.prevista);
+      if(dp!=null&&Math.abs(dp)<=180&&(x.dif==null||Math.abs(dp)<Math.abs(x.dif))){
+        x.hora_real=f.hora;x.origem="Motorista (Forms)";x.dif=dp;
+        x.status=dp<-(x.tol_antes??10)?"adiantado":dp>(x.tol_depois??10)?"atrasado":"no horário"}}})}
 const avisoF=(v,x)=>v?'<span class="chip '+(x.aviso_c||"c-gry")+'">'+esc(v)+'</span>':"—";
 const jusBtn=(x,i)=>(x.status==="atrasado"||x.ev)?'<button class="btn sm" data-jus="'+i+'" title="Justificativa do motorista/empresa (painel Eventos)">📝 '+(x.ev&&x.ev.situacao!=="aguardando"?esc(x.ev.situacao):"Ver")+'</button>':"";
 function telaHorarios(d){
@@ -592,10 +598,10 @@ $("painel").addEventListener("click",e=>{const el=e.target.closest("[data-hr]");
     {k:"status",t:"Situação",f:v=>'<span class="chip '+(ST[v]||"c-gry")+'">'+esc(v)+'</span>'},{k:"prevista",t:"Previsto"},
     {k:"tfleet",t:"Hora TFleet",f:(v,x)=>!v?"—":x.origem&&x.origem.startsWith("TFleet")?"<b>"+esc(v)+"</b> ✔":esc(v)},
     {k:"monitor",t:"Hora Monitor",f:(v,x)=>!v?'<span class="note">sem passagem</span>':x.origem==="Monitor"?"<b>"+esc(v)+"</b> ✔":esc(v)},
-    {k:"hora_mot",t:"Hora motorista",f:(v,x)=>!v?"—":esc(v)+(x.forms&&x.forms.passageiros!=null?' <span class="note">'+x.forms.passageiros+' pax</span>':"")},
+    {k:"hora_mot",t:"Hora motorista",f:(v,x)=>!v?"—":(x.origem==="Motorista (Forms)"?"<b>"+esc(v)+"</b> ✔":esc(v))+(x.forms&&x.forms.passageiros!=null?' <span class="note">'+x.forms.passageiros+' pax</span>':"")},
     {k:"aviso",t:"Aviso do motorista",f:avisoF},
     {k:"origem",t:"Usou",f:v=>esc(v||"—")},{k:"ocupacao",t:"Passageiros",num:1},
-    {k:"_i",t:"Mapa",f:(v,x)=>'<button class="btn sm" data-mp="'+HR_LIN.indexOf(x)+'" title="hora em que passou na cerca do horário">🗺 Mapa do SLA</button>'+(x.tr?' <button class="btn sm" data-mr="'+HR_LIN.indexOf(x)+'" title="trajeto entre a saída da garagem e a saída da cidade">🛣 Mapa da rota</button>':'')},
+    {k:"_i",t:"Mapa",f:(v,x)=>'<button class="btn sm" data-mp="'+HR_LIN.indexOf(x)+'" title="hora em que passou na cerca do horário">🗺 Mapa do SLA</button>'+(x.tr?' <button class="btn sm" data-mr="'+HR_LIN.indexOf(x)+'" title="trajeto entre as 2 cercas do tempo de rota">🛣 Mapa da rota</button>':'')},
     {k:"_j",t:"Justificativa",f:(v,x)=>jusBtn(x,HR_LIN.indexOf(x))}],
     HR_LIN,"horarios_"+r.linha.replace(/\W+/g,"_"));
 });
@@ -694,9 +700,9 @@ async function mapaTempoRota(x){
   if(MAPA_TR){MAPA_TR.remove();MAPA_TR=null}
   $("ovMapW").classList.add("hidden");setTimeout(()=>W.scrollIntoView({behavior:"smooth",block:"start"}),50);
   if(!x.tr){W.classList.remove("hidden");$("ovMap2T").textContent="Tempo de rota na cidade";$("ovMapa2").style.display="none";
-    $("ovMap2N").textContent=x.tipo!=="IDA"?"Só para viagens de IDA.":TR&&(TR.roteiros||[]).length?"Sem passagem medida pelo GPS do Monitor entre "+TR.roteiros.map(r=>r.a.nome+" e "+r.b.nome).join(" / ")+" para este carro neste dia (ou a rota não está marcada na roteirização TEMPO DE ROTA).":"Nenhuma roteirização com o nome TEMPO DE ROTA em Cercas dos turnos.";return}
+    $("ovMap2N").textContent=TR&&(TR.roteiros||[]).length?"Sem passagem medida pelo GPS do Monitor entre "+TR.roteiros.map(r=>r.a.nome+" e "+r.b.nome).join(" / ")+" para este carro neste dia (ou a rota não está marcada na roteirização TEMPO DE ROTA).":"Nenhuma roteirização com o nome TEMPO DE ROTA em Cercas dos turnos.";return}
   const t=x.tr,rt=t.rt;W.classList.remove("hidden");$("ovMapa2").style.display="";
-  $("ovMap2T").textContent="Mapa da rota · carro "+x.frota+" · "+dBR(x.data)+" · "+t.min+" min ("+t.av.t+(t.med?", média da rota "+t.med.media+" min":"")+") · saiu da "+rt.a.nome+" "+minLocal(t.ini)+" → passou na "+rt.b.nome+" "+minLocal(t.fim);
+  $("ovMap2T").textContent="Mapa da rota · carro "+x.frota+" · "+dBR(x.data)+" · "+t.min+" min ("+t.av.t+(t.med?", média da rota "+t.med.media+" min":"")+") · saiu da "+t.de.nome+" "+minLocal(t.ini)+" → passou na "+t.para.nome+" "+minLocal(t.fim);
   $("ovMap2N").textContent="Carregando o trajeto…";
   let r;try{r=await rpc("bi_trilha_rota",{p_token:TOKEN,p_frota:x.frota,p_de:new Date(Date.parse(t.ini)-120000).toISOString(),p_ate:new Date(Date.parse(t.fim)+120000).toISOString(),p_cercas:[rt.a.id,rt.b.id]})}
   catch(err){$("ovMap2N").textContent="Erro: "+err.message;return}
