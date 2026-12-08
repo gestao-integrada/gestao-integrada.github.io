@@ -59,11 +59,13 @@ setup() {
   model=$(sh_ "$s" 'getprop ro.product.model'); andv=$(sh_ "$s" 'getprop ro.build.version.release'); sdk=$(sh_ "$s" 'getprop ro.build.version.sdk')
   echo -e "\n${C}===== $model Android $andv =====${N}"
   echo "1/4 Instalando Monitor..."
-  r_inst=$(adb -s "$s" install -r -g monitor-frota.apk 2>&1 | grep -q Success && echo OK || echo ERRO)
+  r_inst=$(timeout 180 adb -s "$s" install -r -g monitor-frota.apk </dev/null 2>&1 | grep -q Success && echo OK || echo ERRO)
   r_apps=""
   while IFS=$'\t' read -r pkg vc name url; do
     echo "   + $name"
-    adb -s "$s" install -r -g "apps/$pkg-$vc.apk" 2>&1 | grep -q Success && r_apps+="$name OK; " || r_apps+="$name ERRO; "
+    echo "     (se o celular do onibus mostrar um aviso na tela, responda la)"
+    out=$(timeout 180 adb -s "$s" install -r -g "apps/$pkg-$vc.apk" </dev/null 2>&1)
+    if echo "$out" | grep -q Success; then r_apps+="$name OK; "; else r_apps+="$name ERRO; "; echo -e "${R}     falhou/demorou: $(echo $out | tail -c 150)${N}"; fi
   done < apps.tsv
   echo "2/4 Permissoes..."
   perms="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION"
