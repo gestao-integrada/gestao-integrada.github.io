@@ -28,7 +28,7 @@ try {
   foreach ($a in $lj.apps) {
     $f = "$dir\apps\$($a.pkg)-$($a.versionCode).apk"
     if (-not (Test-Path $f)) { Write-Host "Baixando $($a.name)..."; Invoke-WebRequest $a.url -OutFile $f }
-    $extra += [pscustomobject]@{name=$a.name; pkg=$a.pkg; file=$f}
+    $extra += [pscustomobject]@{name=$a.name; pkg=$a.pkg; file=$f; opt=[bool]$a.optional}
   }
 } catch { Write-Host 'Nao consegui ler a lista de apps extras (segue so o Monitor).' -ForegroundColor Yellow }
 
@@ -76,6 +76,7 @@ function Setup-Phone($s) {
 
   $r.Apps = ''
   foreach ($a in $extra) {
+    if ($a.opt -and (Sh $s "pm path $($a.pkg)")) { $r.Apps += "$($a.name) ja tinha (opcional); "; continue }
     Write-Host "   + $($a.name)"
     $o = (& $adb -s $s install -r -g $a.file 2>&1) -join ' '
     $r.Apps += $(if ($o -match 'Success') {"$($a.name) OK; "} else {"$($a.name) ERRO; "})

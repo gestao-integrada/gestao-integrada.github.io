@@ -18,8 +18,8 @@ echo "Baixando o Monitor mais recente..."
 curl -sL "$APK_URL" -o monitor-frota.apk
 echo "Baixando a lista de apps do GitHub..."
 curl -sL "$LJ_URL" -o latest.json
-jq -r '.apps[] | [.pkg, .versionCode, .name, .url] | @tsv' latest.json 2>/dev/null > apps.tsv
-while IFS=$'\t' read -r pkg vc name url; do
+jq -r '.apps[] | [.pkg, .versionCode, .name, .url, (.optional // false)] | @tsv' latest.json 2>/dev/null > apps.tsv
+while IFS=$'\t' read -r pkg vc name url opt; do
   f="apps/$pkg-$vc.apk"; [ -s "$f" ] || { echo "  baixando $name"; curl -sL "$url" -o "$f"; }
 done < apps.tsv
 
@@ -61,7 +61,8 @@ setup() {
   echo "1/4 Instalando Monitor..."
   r_inst=$(timeout 180 adb -s "$s" install -r -g monitor-frota.apk </dev/null 2>&1 | grep -q Success && echo OK || echo ERRO)
   r_apps=""
-  while IFS=$'\t' read -r pkg vc name url; do
+  while IFS=$'\t' read -r pkg vc name url opt; do
+    if [ "$opt" = "true" ] && [ -n "$(sh_ "$s" "pm path $pkg")" ]; then r_apps+="$name ja tinha (opcional); "; continue; fi
     echo "   + $name"
     echo "     (se o celular do onibus mostrar um aviso na tela, responda la)"
     out=$(timeout 180 adb -s "$s" install -r -g "apps/$pkg-$vc.apk" </dev/null 2>&1)
