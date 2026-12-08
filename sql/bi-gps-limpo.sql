@@ -198,3 +198,9 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- refaz entradas/saídas e trajetos dos dias que ainda têm o GPS completo (03/12 em diante)
+set statement_timeout = '10min';
+delete from bi_tr_trilha where dia >= date '2026-12-03';
+select d::date as dia, public._bi_processar_dia(d::date, array(select id from bi_cercas where ativo)) as eventos
+from generate_series(date '2026-12-03', current_date, interval '1 day') d;
