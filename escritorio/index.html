@@ -488,14 +488,30 @@ document.getElementById("pEnv").onclick=async()=>{
 };
 pinEl.addEventListener("change",entrar);
 setInterval(()=>{if(!document.hidden)listarPedidos()},20000);entrar();
-// voz (Chrome/Edge)
-(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,b=document.getElementById("pMic");
+// voz (Chrome/Edge): continua ouvindo até 3,5 s de silêncio (ou apertar de novo) e corrige palavras do nosso dia a dia
+const VOZ_FIX=[[/\b(bi ?a ?i|biai|biel|bié|be i|bê i|b i|bi)\b/gi,"BI"],[/\bm[oô]nitor\b/gi,"Monitor"],[/\b(t ?fleet|ti ?fleet|tifl[ie]t|tiflite|t ?flit|tee ?fleet)\b/gi,"TFleet"],
+  [/\bcheck ?(b ?d ?v|bdv|bedeve|be de ve)\b/gi,"CHECK BDV"],[/\bb ?d ?v\b/gi,"BDV"],[/\bhidro\b/gi,"Hydro"],[/\bcali?man\b/gi,"Caliman"],[/\bparagominas\b/gi,"Paragominas"],
+  [/\bsupa ?base\b/gi,"Supabase"],[/\bwhats ?app?\b|\bzap\b/gi,"WhatsApp"],[/\bg ?p ?s\b/gi,"GPS"],[/\bdds\b/gi,"DDS"],[/\badm\b/gi,"ADM"],[/\bapp\b/gi,"app"],
+  [/\b(\w+(?: \w+){0,2}) \1\b/gi,"$1"]]; // tira palavra repetida ("coloca um coloca um")
+const vozFix=t=>{t=String(t||"").replace(/\s+/g," ").trim();for(const[r,v]of VOZ_FIX)t=t.replace(r,v);return t?t[0].toUpperCase()+t.slice(1):t};
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,b=document.getElementById("pMic"),ta=document.getElementById("pTxt");
   if(!SR){b.style.display="none";return}
-  let rec=null;b.onclick=()=>{if(rec){rec.stop();return}
-    rec=new SR();rec.lang="pt-BR";rec.interimResults=true;b.classList.add("on");msgEl.textContent="pode falar…";
-    const base=document.getElementById("pTxt").value;
-    rec.onresult=ev=>{document.getElementById("pTxt").value=(base?base+" ":"")+[...ev.results].map(r=>r[0].transcript).join(" ")};
-    rec.onend=()=>{b.classList.remove("on");rec=null;if(msgEl.textContent==="pode falar…")msgEl.textContent=""};rec.onerror=ev=>{msgEl.textContent="microfone: "+ev.error};rec.start();};
+  let rec=null,ligado=false,base="",finais="",tSil=null;
+  const SIL=3500;
+  const parar=()=>{ligado=false;clearTimeout(tSil);if(rec)try{rec.stop()}catch(e){}};
+  const fimSilencio=()=>{clearTimeout(tSil);tSil=setTimeout(()=>{if(ligado){msgEl.textContent="pronto: confira o texto e aperte Enviar";parar()}},SIL)};
+  const iniciar=()=>{
+    rec=new SR();rec.lang="pt-BR";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
+    rec.onresult=ev=>{let parcial="";
+      for(let i=ev.resultIndex;i<ev.results.length;i++){const r=ev.results[i];if(r.isFinal)finais+=" "+r[0].transcript;else parcial+=" "+r[0].transcript}
+      ta.value=vozFix((base?base+" ":"")+finais+parcial);fimSilencio()};
+    rec.onerror=ev=>{if(ev.error==="no-speech"||ev.error==="aborted")return;msgEl.textContent="microfone: "+ev.error;if(ev.error==="not-allowed")ligado=false};
+    rec.onend=()=>{rec=null;if(ligado){try{iniciar()}catch(e){ligado=false}}if(!ligado){b.classList.remove("on");ta.value=vozFix(ta.value);if(msgEl.textContent.startsWith("pode falar"))msgEl.textContent=""}}; // Chrome corta sozinho: religa enquanto você não parou
+    rec.start();
+  };
+  b.onclick=()=>{if(ligado){msgEl.textContent="pronto: confira o texto e aperte Enviar";parar();return}
+    ligado=true;base=ta.value.trim();finais="";b.classList.add("on");msgEl.textContent="pode falar… (paro sozinho depois de 3 s em silêncio)";
+    try{iniciar();fimSilencio();clearTimeout(tSil);tSil=setTimeout(fimSilencio,8000)}catch(e){ligado=false;b.classList.remove("on");msgEl.textContent="microfone: "+e.message}};
 })();
 
 /* ================= sons (desligados até você ligar) ================= */
