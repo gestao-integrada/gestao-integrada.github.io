@@ -49,7 +49,11 @@ aside h2{font-size:14px;margin:0 0 8px}
 #det .cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#det .res{margin-top:8px;white-space:pre-wrap;color:#d8dcff}
 #dica{position:fixed;z-index:50;pointer-events:none;display:none;max-width:260px;padding:7px 9px;border:2px solid #444a78;border-radius:6px;background:#11132a;color:#fff;font:13px system-ui,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 4px 14px #0008}
 .achados{margin-bottom:12px}.achados .ev b{color:#fff}.achados .ok{color:#3ddc84}
-#resp .rp{margin-top:10px;padding:10px;border:3px solid #ffd35a;border-radius:8px;background:#2a2610;font-size:13px}#resp .rp b{color:#ffd35a}#resp .rp .r{white-space:pre-wrap;margin:4px 0 6px;color:#fff;font-family:system-ui,"Segoe UI",sans-serif}#resp button{background:#3ddc84;color:#062;border:0;border-radius:6px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
+#resp .rp{margin-top:10px;padding:10px 12px;border:3px solid #ffd35a;border-radius:8px;background:#2a2610;font-size:13px}#resp .rcab b{color:#ffd35a}
+#resp .r{margin:6px 0 8px;color:#fff;font:14px/1.45 system-ui,"Segoe UI",sans-serif}#resp .rres{font-weight:700;font-size:15px;margin-bottom:4px}#resp ul{margin:4px 0 4px 18px;padding:0}#resp li{margin:2px 0}
+#resp .rprop{margin-top:6px;padding:6px 8px;background:#3a3412;border-left:4px solid #ffd35a;border-radius:4px}
+#resp .rbot{display:flex;gap:6px;flex-wrap:wrap}#resp button{background:#3ddc84;color:#062;border:0;border-radius:6px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}#resp button.b2{background:#3f7fe0;color:#fff}#resp button.b3{background:#262a48;color:#fff;border:2px solid #ffd35a}
+#resp .rmuda{gap:6px;margin-top:8px}#resp .rmuda textarea{flex:1;background:#11142a;color:#fff;border:2px solid #444a78;border-radius:6px;padding:6px;font:13px system-ui,sans-serif}
 #det{margin-top:10px;padding:10px;border:2px solid #444a78;border-radius:6px;background:#1c1f36;font-size:12px;display:none}
 </style>
 </head>
@@ -431,10 +435,39 @@ async function rodarCmd(ag,c){
 let pedidosCache=[],pinOk=false,detAlvo=null,respPrimeira=true;
 const donoPed=p=>(p.quem&&MESAS[p.quem])?p.quem:(MESAS[p.para]?p.para:"chefe");
 const pendentes=()=>pedidosCache.filter(p=>(p.status==="feito"||p.status==="erro")&&!p.visto_em);
+/* resposta fácil de ler: 1ª linha = resumo; linhas com • viram lista; "Proposta:" e "Precisa de você:" ganham destaque */
+function fmtResp(t){
+  const L=String(t||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);if(!L.length)return"";
+  let h=`<div class="rres">${esc(L[0])}</div>`,lista=[];
+  const fecha=()=>{if(lista.length){h+=`<ul>${lista.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;lista=[]}};
+  for(const x of L.slice(1)){
+    if(/^[•\-*]\s*/.test(x)){lista.push(x.replace(/^[•\-*]\s*/,""));continue}
+    fecha();
+    const m=x.match(/^(proposta|sugestão|precisa de você|precisa do seu ok[^:]*|não consegui verificar)\s*:\s*(.*)$/i);
+    h+=m?`<div class="rprop"><b>${esc(m[1])}:</b> ${esc(m[2])}</div>`:`<div>${esc(x)}</div>`;
+  }
+  fecha();return h;
+}
+let respChave="";
 function mostrarRespostas(){
   const el=document.getElementById("resp"),pend=pendentes(),nome=id=>(ags[id]&&ags[id].nome)||id;
-  el.innerHTML=pend.slice(0,5).map(p=>`<div class="rp">📩 <b>${esc(nome(donoPed(p)))}</b> respondeu o pedido <b>#${p.id}</b> <span style="color:var(--mut)">(${esc(p.texto.slice(0,60))})</span><div class="r">${esc(p.resposta||(p.status==="erro"?"Não consegui fazer.":"Feito."))}</div><button type="button" data-ok="${p.id}">✔ OK, confirmei</button></div>`).join("");
+  const chave=pend.slice(0,5).map(p=>p.id+":"+(p.resposta||"").length+":"+donoPed(p)).join("|");if(chave===respChave)return;respChave=chave; // não apaga o que você está digitando
+  el.innerHTML=pend.slice(0,5).map(p=>`<div class="rp" data-id="${p.id}"><div class="rcab">📩 <b>${esc(nome(donoPed(p)))}</b> · pedido <b>#${p.id}</b> <span style="color:var(--mut)">“${esc(p.texto.replace(/^\[Para todos\]\s*/,"").slice(0,70))}”</span></div>`+
+    `<div class="r">${fmtResp(p.resposta||(p.status==="erro"?"Não consegui fazer.":"Feito."))}</div>`+
+    `<div class="rbot"><button type="button" data-ok="${p.id}">✔ OK, entendi</button><button type="button" class="b2" data-exec="${p.id}">▶ Pode executar</button><button type="button" class="b3" data-mudar="${p.id}">✏️ Executa, mas muda…</button></div>`+
+    `<div class="rmuda" style="display:none"><textarea rows="2" placeholder="Ex.: pode cobrar a #7, mas a #3 deixa comigo"></textarea><button type="button" data-envmuda="${p.id}">Enviar ao ${esc(nome(donoPed(p)))}</button></div></div>`).join("");
   el.querySelectorAll("button[data-ok]").forEach(b=>b.onclick=()=>confirmar(+b.dataset.ok));
+  el.querySelectorAll("button[data-exec]").forEach(b=>b.onclick=()=>retorno(+b.dataset.exec,"OK, pode executar o que você propôs."));
+  el.querySelectorAll("button[data-mudar]").forEach(b=>b.onclick=()=>{const c=b.closest(".rp").querySelector(".rmuda");c.style.display="flex";c.querySelector("textarea").focus()});
+  el.querySelectorAll("button[data-envmuda]").forEach(b=>b.onclick=()=>{const t=b.closest(".rmuda").querySelector("textarea").value.trim();if(t.length<3){msgEl.textContent="Escreva o que mudar.";return}retorno(+b.dataset.envmuda,"Executa, mas com esta mudança: "+t)});
+}
+/* sua resposta vira um pedido novo para o mesmo agente, ligado ao pedido original */
+async function retorno(id,txt){
+  const p=pedidosCache.find(x=>x.id===id);if(!p)return;const para=donoPed(p);
+  try{const nid=await rpc("pedido_novo",{p_pin:pinEl.value,p_para:para,p_texto:`[Retorno do #${id}] ${txt}`});if(nid<0){msgEl.textContent="Senha errada.";return}
+    msgEl.textContent=`Mandei para ${(ags[para]&&ags[para].nome)||para} (pedido #${nid}).`;const ag=ags[para];if(ag)falar(ag,"beleza, vou fazer!",2500);somPlay("tarefa")}
+  catch(e){msgEl.textContent="Não enviou: "+msgErro(e);return}
+  await confirmar(id);listarPedidos();
 }
 async function confirmar(id){
   try{await rpc("pedido_visto",{p_pin:pinEl.value,p_id:id})}catch(e){msgEl.textContent="Não confirmou: "+msgErro(e);return}
