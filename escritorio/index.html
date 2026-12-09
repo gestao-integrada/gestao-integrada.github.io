@@ -17,7 +17,7 @@ h1{font-size:18px;margin:0;letter-spacing:1px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:0 16px 16px}
 section{min-width:0}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}header{padding-left:16px;padding-top:60px}}
-#jogo{display:block;width:100%;border:4px solid #0b0c16;border-radius:8px;background:#000;image-rendering:pixelated;cursor:pointer}
+#jogo{display:block;width:100%;border:4px solid #0b0c16;border-radius:8px;background:#000;cursor:pointer}
 .fluxo{display:none;border:4px solid #0b0c16;border-radius:8px;background:#1c1f36;padding:20px;overflow-x:auto}
 .linha{display:flex;align-items:center;gap:10px;min-width:820px}
 .no{border:3px solid #444a78;background:#262a48;padding:10px;min-width:120px;text-align:center;border-radius:6px}
@@ -33,6 +33,19 @@ aside h2{font-size:14px;margin:0 0 8px}
 .leg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin-top:10px}
 .leg i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px;vertical-align:-1px}
 .aviso{padding:12px;background:#3a1f24;border:2px solid var(--err);margin:0 16px 12px;display:none;border-radius:6px}
+#pedir{margin-top:10px;padding:10px;border:2px solid #444a78;border-radius:8px;background:#1c1f36}
+.ptit{font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px}.ptit span{color:var(--mut);font-weight:400;font-size:12px}
+.ptit button{margin-left:auto}
+.plinha{display:flex;gap:6px;margin-bottom:6px;align-items:stretch}
+#pedir select,#pedir input,#pedir textarea{background:#11142a;color:var(--txt);border:2px solid #444a78;border-radius:6px;padding:6px;font:inherit}
+#pedir textarea{flex:1;resize:vertical;font-family:system-ui,"Segoe UI",sans-serif}#pPin{width:90px}
+#pedir button,#det button{background:#3f7fe0;color:#fff;border:0;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+#pedir button:disabled{opacity:.5}#pMic.on{background:#ff5a5a}#som{background:#262a48!important}
+#pMsg{font-size:12px;color:var(--mut);min-height:16px}
+.ped{border-left:4px solid var(--par);padding:4px 8px;margin-top:6px;font-size:12px}
+.ped.novo{border-color:var(--esp)}.ped.em_andamento{border-color:var(--trab)}.ped.feito{border-color:#9aa0e0}.ped.erro{border-color:var(--err)}
+.ped .r{margin-top:3px;white-space:pre-wrap;color:#d8dcff}
+#det .cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#det .res{margin-top:8px;white-space:pre-wrap;color:#d8dcff}
 #det{margin-top:10px;padding:10px;border:2px solid #444a78;border-radius:6px;background:#1c1f36;font-size:12px;display:none}
 </style>
 </head>
@@ -45,9 +58,20 @@ aside h2{font-size:14px;margin:0 0 8px}
 <div class="aviso" id="aviso"></div>
 <main>
   <section>
-    <canvas id="jogo" width="768" height="448" aria-label="Escritório animado com os agentes"></canvas>
+    <canvas id="jogo" width="1536" height="896" aria-label="Escritório animado com os agentes"></canvas>
     <div class="fluxo" id="fluxo"></div>
     <div id="det"></div>
+    <div id="pedir">
+      <div class="ptit">💬 Falar com o Chefe <span>(ou com um agente)</span> <button id="som" type="button" title="Liga/desliga os sons">🔇 sons</button></div>
+      <div class="plinha">
+        <select id="pPara" aria-label="Para quem"><option value="chefe">Chefe (Claude)</option><option value="dev">Desenvolvedor</option><option value="bi">Dados/BI</option><option value="operacao">Operação</option><option value="redator">Redator</option><option value="analista">Analista</option></select>
+        <input id="pPin" type="password" inputmode="numeric" placeholder="senha" aria-label="Senha do painel" autocomplete="off">
+      </div>
+      <div class="plinha"><textarea id="pTxt" rows="2" placeholder="Escreva o pedido… ex.: BI, quantos ônibus ficaram com ocupação acima de 90% ontem?"></textarea>
+        <button id="pMic" type="button" title="Falar em vez de digitar">🎤</button><button id="pEnv" type="button">Enviar</button></div>
+      <div id="pMsg"></div>
+      <div id="pLista"></div>
+    </div>
     <div class="leg">
       <span><i style="background:var(--trab)"></i>trabalhando</span>
       <span><i style="background:var(--rev)"></i>revisando</span>
@@ -72,7 +96,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const hora=t=>new Date(t).toLocaleString("pt-BR",{timeZone:"America/Belem",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
 
 /* ================= mundo ================= */
-const W=384,H=224,S=2;
+const W=384,H=224,S=4;
 const cv=document.getElementById("jogo"),ctx=cv.getContext("2d");
 const AISLE=114;
 const MESAS={chefe:{x:64,y:72},dev:{x:192,y:72},bi:{x:320,y:72},operacao:{x:64,y:162},redator:{x:192,y:162},analista:{x:320,y:162}};
@@ -97,7 +121,7 @@ function proxVoce(){
   const tipo=filaVoce.shift(),m=MESAS.chefe;
   ch.entregando=true;ch.esperaVoce=true; // Chefe fica na mesa esperando você
   if(ch.modo!=="mesa")ir(ch,seat("chefe"),()=>ch.modo="mesa");
-  voce.visivel=true;voce.x=PORTA.x;voce.y=PORTA.y;voce.carregando=tipo==="pedido";
+  voce.visivel=true;voce.x=PORTA.x;voce.y=PORTA.y;somPlay("porta");voce.carregando=tipo==="pedido";
   falar(voce,tipo==="pedido"?"tenho um pedido!":"ficou pronto?",2500);
   ir(voce,{x:m.x+22,y:m.y-6},()=>{
     voce.modo="livre";
@@ -111,10 +135,11 @@ const ags={};let ordem=[];
 function seat(id){const m=MESAS[id];return{x:m.x,y:m.y-6}}
 function gapDe(x){return GAPS.reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a)}
 function rota(de,para){const g1=gapDe(de.x),g2=gapDe(para.x);return[{x:g1,y:de.y},{x:g1,y:AISLE},{x:g2,y:AISLE},{x:g2,y:para.y},{x:para.x,y:para.y}]}
-function novoAgente(a){const s=seat(a.id);return{id:a.id,nome:a.nome,papel:a.papel,dados:a,x:s.x,y:s.y,path:[],modo:"mesa",bolha:null,bolhaAte:0,proxPasseio:performance.now()+2000+Math.random()*6000,piscar:Math.random()*3000,carregando:false,onChegar:null}}
+function novoAgente(a){const s=seat(a.id);return{id:a.id,nome:a.nome,papel:a.papel,dados:a,real:a,local:null,x:s.x,y:s.y,path:[],modo:"mesa",bolha:null,bolhaAte:0,proxPasseio:performance.now()+2000+Math.random()*6000,piscar:Math.random()*3000,carregando:false,onChegar:null}}
 function ir(ag,para,onChegar){ag.path=rota({x:ag.x,y:ag.y},para);ag.onChegar=onChegar||null;ag.modo="andando"}
 function falar(ag,txt,ms){ag.bolha=txt;ag.bolhaAte=performance.now()+(ms||3500)}
 function ativo(ag){return est(ag.dados.estado)!=="parado"}
+function atualizarDados(ag){ag.dados=(ag.local&&performance.now()<ag.local.ate)?{...ag.real,estado:ag.local.estado,passo:ag.local.passo,tarefa:ag.local.tarefa}:ag.real}
 
 /* passar tarefa: quem entrega anda até a mesa de quem recebe, com a folha na mão */
 const fila=[];let entregando=false;
@@ -124,7 +149,7 @@ function proxEntrega(){
   if(fila[0][0].esperaVoce){setTimeout(proxEntrega,1000);return}
   const [de,para,tx]=fila.shift();entregando=true;
   const m=MESAS[para.id],destino={x:m.x+(m.x>200?-20:20),y:m.y-6};
-  de.entregando=true;de.carregando=true;de.path=[];falar(de,tx[0],3000);
+  de.entregando=true;de.carregando=true;de.path=[];falar(de,tx[0],3000);somPlay("tarefa");
   ir(de,destino,()=>{
     de.carregando=false;de.modo="entregando";falar(de,tx[1],2200);
     setTimeout(()=>falar(para,tx[2],2500),800);
@@ -134,7 +159,7 @@ function proxEntrega(){
 
 /* ================= desenho ================= */
 function R(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
-function texto(t,x,y,c,tam,al){ctx.save();ctx.font=`bold ${tam||6}px ui-monospace,Consolas,monospace`;ctx.fillStyle=c;ctx.textAlign=al||"left";ctx.fillText(t,x,y);ctx.restore()}
+function texto(t,x,y,c,tam,al){ctx.save();ctx.font=`600 ${tam||6}px system-ui,"Segoe UI",Roboto,Arial,sans-serif`;ctx.fillStyle=c;ctx.textAlign=al||"left";ctx.fillText(t,x,y);ctx.restore()}
 function horaBelem(){return new Date(new Date().toLocaleString("en-US",{timeZone:"America/Belem"}))}
 function cenario(){
   for(let y=40;y<H;y+=8)for(let x=-16;x<W+16;x+=32){const o=((y/8)%2)*16,xx=x+o;R(xx,y,32,8,(((xx/32)|0)+y/8)%3?"#b98a5a":"#b0814f");R(xx,y+7,32,1,"#9a6d40");R(xx+31,y,1,8,"#9a6d40")}
@@ -165,7 +190,7 @@ function mesa(id,t){
   R(x+(dir>0?50:4),y+2,6,6,"#f4f4f4");R(x+(dir>0?51:5),y+3,4,1,"#6b3a1a");
   if(id==="analista"){R(x+4,y+2,8,6,"#fff7c0");R(x+5,y+4,6,1,"#c0a000")}
   if(id==="chefe"){R(x+46,y+1,10,7,"#ffd35a");R(x+48,y+3,6,1,"#a07000")}
-  R(m.x-28,y+20,56,9,"#232842");R(m.x-25,y+23,3,3,ag&&ag.travado?"#8a8fa8":COR_EST[e]);texto(ag?ag.nome:id,m.x+2,y+27,"#eef0ff",6,"center");
+  R(m.x-28,y+20,56,9,"#232842");R(m.x-25,y+23,3,3,ag&&ag.travado?"#8a8fa8":COR_EST[e]);texto(ag?ag.nome:id,m.x+2,y+27,"#ffffff",(ag&&ag.nome.length>11)?5.3:6.5,"center");
 }
 function cadeira(id){const m=MESAS[id];R(m.x-8,m.y-22,16,14,"#5a3f8a");R(m.x-8,m.y-22,16,2,"#7a5fb0");R(m.x-9,m.y-10,18,4,"#4a2f7a")}
 function boneco(ag,t){
@@ -206,7 +231,7 @@ function balao(ag){
   if(!txt)return;
   const f=cv.clientWidth&&cv.clientWidth<600?10:6,hh=f+5,lim=f>6?22:34;
   if(txt.length>lim)txt=txt.slice(0,lim-1)+"…";
-  ctx.save();ctx.font=`bold ${f}px ui-monospace,Consolas,monospace`;
+  ctx.save();ctx.font=`600 ${f}px system-ui,"Segoe UI",Roboto,Arial,sans-serif`;
   const w=Math.ceil(ctx.measureText(txt).width)+8,ax=Math.round(ag.x),bx=Math.max(2,Math.min(W-w-2,ax-w/2)),by=Math.max(2,Math.round(ag.y)-36-hh);
   R(bx,by,w,hh,"#111");R(bx+1,by+1,w-2,hh-2,"#fff");R(ax-2,by+hh,4,2,"#111");R(ax-1,by+hh-1,2,2,"#fff");
   ctx.fillStyle="#111";ctx.fillText(txt,bx+4,by+f+1);ctx.restore();
@@ -248,7 +273,8 @@ function frame(t){
   const dt=Math.min(60,t-ult);ult=t;
   ctx.setTransform(S,0,0,S,0,0);ctx.imageSmoothingEnabled=false;
   cenario();
-  for(const id of ordem){const ag=ags[id];garantirNaMesa(ag);passear(ag,t);mover(ag,dt)}
+  for(const id of ordem){const ag=ags[id];if(ag.local&&t>ag.local.ate){ag.local=null;atualizarDados(ag)}garantirNaMesa(ag);passear(ag,t);mover(ag,dt)}
+  somTick(t);
   if(voce.visivel)mover(voce,dt);
   const cena=[];
   for(const id of Object.keys(MESAS)){cena.push({y:MESAS[id].y-30,f:()=>cadeira(id)});cena.push({y:MESAS[id].y+2,f:()=>mesa(id,t)})}
@@ -271,8 +297,104 @@ cv.addEventListener("click",ev=>{
   if(!alvo||md>30){det.style.display="none";return}
   const a=alvo.dados,e=est(a.estado);
   det.style.display="block";
-  det.innerHTML=`<b>${esc(a.nome)}</b> · ${esc(a.papel)}<br>Estado: <b style="color:${COR_EST[e]}">${NOME_EST[e]}</b>`+(a.tarefa?`<br>Tarefa: ${esc(a.tarefa)}`:"")+(a.passo?`<br>Agora: ${esc(a.passo)}`:"")+(a.progresso!=null?`<br>Progresso: ${esc(a.progresso)}%`:"")+`<br><span style="color:var(--mut)">atualizado ${hora(a.atualizado_em)}</span>`;
+  det.innerHTML=`<b>${esc(a.nome)}</b> · ${esc(a.papel)}<br>Estado: <b style="color:${COR_EST[e]}">${NOME_EST[e]}</b>`+(a.tarefa?`<br>Tarefa: ${esc(a.tarefa)}`:"")+(a.passo?`<br>Agora: ${esc(a.passo)}`:"")+(a.progresso!=null?`<br>Progresso: ${esc(a.progresso)}%`:"")+`<br><span style="color:var(--mut)">atualizado ${hora(a.atualizado_em)}</span>`+
+    `<div class="cmds">`+(CMDS[alvo.id]||[]).map((c,i)=>`<button type="button" data-i="${i}">${esc(c.nome)}</button>`).join("")+`<button type="button" data-pedir="1" style="background:#262a48">✍️ Pedir outra coisa</button></div><div class="res" id="detRes"></div>`;
+  detAlvo=alvo;if(alvo.ultRes)document.getElementById("detRes").textContent=alvo.ultRes;
+  det.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>rodarCmd(alvo,CMDS[alvo.id][+b.dataset.i]));
+  det.querySelector("button[data-pedir]").onclick=()=>{document.getElementById("pPara").value=alvo.id;document.getElementById("pTxt").focus()};
+  if(alvo.dados.estado==="parado")falar(alvo,"oi! precisa de algo?",2200);
+  somPlay("oi");
 });
+
+/* ================= comandos rápidos (respondem na hora, lendo o Supabase) ================= */
+const minDesde=t=>(Date.now()-new Date(t))/60000;
+async function ultimas(){const l=await get("v_last_sample?select=device_name,ts,battery_pct,hotspot_on,mobile_data_on,music_on");if(!l.length)throw new Error("o Monitor não mandou nenhum celular agora");return l}
+const CMDS={
+  chefe:[{nome:"📋 Meus pedidos",passo:"Olhando a caixa de pedidos",f:async()=>{await listarPedidos();const n=pedidosCache.filter(p=>p.status==="novo"||p.status==="em_andamento").length;return !pinOk?"Coloque a senha do Escritório na caixa de pedidos para eu mostrar os seus pedidos.":pedidosCache.length?`${n} pedido(s) em aberto. A lista está logo abaixo.`:"Nenhum pedido ainda."}}],
+  bi:[{nome:"📱 Celulares ativos agora",passo:"Contando celulares no Monitor",f:async()=>{const l=await ultimas();const at=l.filter(x=>minDesde(x.ts)<=10).length;return `${at} de ${l.length} celulares mandaram dados nos últimos 10 min.`}},
+      {nome:"🔋 Bateria da frota",passo:"Calculando a bateria média",f:async()=>{const l=(await ultimas()).filter(x=>minDesde(x.ts)<=60&&x.battery_pct!=null);if(!l.length)return"Nenhum celular com dado na última hora.";const m=Math.round(l.reduce((a,x)=>a+x.battery_pct,0)/l.length),b=l.filter(x=>x.battery_pct<20).map(x=>x.device_name);return `Bateria média: ${m}% (${l.length} celulares na última hora).`+(b.length?`\nAbaixo de 20%: ${b.join(", ")}.`:"\nNenhum abaixo de 20%.")}}],
+  operacao:[{nome:"📵 Sem sinal há +30 min",passo:"Procurando celulares calados",f:async()=>{const l=(await ultimas()).filter(x=>minDesde(x.ts)>30).sort((a,b)=>new Date(a.ts)-new Date(b.ts));return l.length?`${l.length} celular(es) sem mandar dados há mais de 30 min:\n`+l.slice(0,15).map(x=>`• ${x.device_name}: desde ${hora(x.ts)}`).join("\n"):"Todos os celulares mandaram dados nos últimos 30 min."}},
+      {nome:"📶 Roteador ligado agora",passo:"Olhando hotspot ligado",f:async()=>{const l=(await ultimas()).filter(x=>minDesde(x.ts)<=15&&x.hotspot_on);return l.length?`Roteador ligado agora em: ${l.map(x=>x.device_name).join(", ")}.`:"Nenhum celular com roteador ligado agora."}},
+      {nome:"🎵 Música tocando",passo:"Olhando quem toca música",f:async()=>{const l=(await ultimas()).filter(x=>minDesde(x.ts)<=15&&x.music_on);return l.length?`Música tocando em: ${l.map(x=>x.device_name).join(", ")}.`:"Ninguém tocando música agora."}}],
+  dev:[{nome:"🛠️ Últimas publicações",passo:"Lendo o GitHub",f:async()=>{const r=await fetch("https://api.github.com/repos/gestao-integrada/gestao-integrada.github.io/commits?per_page=5");if(!r.ok)return"Não consegui ler o GitHub agora.";const c=await r.json();return c.map(x=>`• ${hora(x.commit.author.date)}: ${x.commit.message.split("\n")[0]}`).join("\n")}}],
+  redator:[{nome:"📝 Resumo de agora",passo:"Escrevendo o resumo",f:async()=>{const l=await ultimas();const at=l.filter(x=>minDesde(x.ts)<=10).length,cal=l.filter(x=>minDesde(x.ts)>30).length,hs=l.filter(x=>minDesde(x.ts)<=15&&x.hotspot_on).length;return `Resumo ${hora(Date.now())}: ${at} de ${l.length} celulares ativos; ${cal} sem sinal há mais de 30 min; ${hs} com roteador ligado.`}}],
+  analista:[{nome:"🔎 Conferir os dados de agora",passo:"Conferindo os dados do Monitor",f:async()=>{const l=await ultimas();const fut=l.filter(x=>minDesde(x.ts)<-5).length,velho=l.filter(x=>minDesde(x.ts)>1440).length,semBat=l.filter(x=>x.battery_pct==null).length;const probs=[];if(fut)probs.push(`${fut} com horário no futuro (relógio do celular errado)`);if(velho)probs.push(`${velho} sem dados há mais de 1 dia`);if(semBat)probs.push(`${semBat} sem bateria informada`);return probs.length?"Achei: "+probs.join("; ")+".":`Conferi ${l.length} celulares: nada estranho.`}}]
+};
+async function rodarCmd(ag,c){
+  const res=document.getElementById("detRes");res.textContent="trabalhando…";
+  ag.local={estado:"trabalhando",passo:c.passo,tarefa:c.nome,ate:performance.now()+60000};atualizarDados(ag);somPlay("tarefa");
+  let txt;try{[txt]=await Promise.all([c.f(),new Promise(r=>setTimeout(r,2500))])}catch(e){txt="Não consegui: "+msgErro(e)}
+  ag.local=null;atualizarDados(ag);falar(ag,txt.split("\n")[0],5000);ag.ultRes=txt;
+  const r2=document.getElementById("detRes");if(r2&&detAlvo===ag)r2.textContent=txt;somPlay("pronto");
+}
+
+/* ================= pedidos pela tela ================= */
+let pedidosCache=[],pinOk=false,detAlvo=null;
+function msgErro(e){const m=String(e&&e.message||e);if(/fetch|network|abort/i.test(m))return"sem conexão com o servidor agora";if(/^\d{3}/.test(m))return"o servidor deu erro ("+m.slice(0,3)+")";return m}
+const pinEl=document.getElementById("pPin"),msgEl=document.getElementById("pMsg");
+pinEl.value=sessionStorage.getItem("escritorio_pin")||"";localStorage.removeItem("escritorio_pin");
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const t=await r.text();if(!r.ok){let m=t;try{m=JSON.parse(t).message}catch(e){}throw new Error(m)}return t?JSON.parse(t):null;
+}
+const NOME_PED={novo:"na fila",em_andamento:"em andamento",feito:"feito",erro:"erro",cancelado:"cancelado"};
+async function entrar(){
+  pinOk=false;document.getElementById("pLista").innerHTML="";
+  if(!pinEl.value)return;
+  try{const r=await rpc("escritorio_login",{p_pin:pinEl.value});
+    if(r==="ok"){pinOk=true;sessionStorage.setItem("escritorio_pin",pinEl.value);msgEl.textContent="senha ok";listarPedidos()}
+    else{sessionStorage.removeItem("escritorio_pin");msgEl.textContent="Senha errada."}
+  }catch(e){msgEl.textContent=msgErro(e)}
+}
+async function listarPedidos(){
+  if(!pinOk)return;
+  try{pedidosCache=await rpc("pedidos_listar",{p_pin:pinEl.value})||[];}catch(e){msgEl.textContent=msgErro(e);return}
+  const nome=id=>(ags[id]&&ags[id].nome)||id;
+  document.getElementById("pLista").innerHTML=pedidosCache.slice(0,8).map(p=>`<div class="ped ${esc(p.status)}"><b>#${p.id}</b> para ${esc(nome(p.para))} · <b>${esc(NOME_PED[p.status]||p.status)}</b> · <span style="color:var(--mut)">${hora(p.criado_em)}</span><br>${esc(p.texto)}`+(p.resposta?`<div class="r">↳ ${esc(p.resposta)}</div>`:"")+`</div>`).join("");
+}
+document.getElementById("pEnv").onclick=async()=>{
+  const txt=document.getElementById("pTxt").value.trim(),para=document.getElementById("pPara").value,b=document.getElementById("pEnv");
+  if(!pinEl.value){msgEl.textContent="Coloque a senha do Escritório.";pinEl.focus();return}
+  if(txt.length<3){msgEl.textContent="Escreva o pedido.";return}
+  b.disabled=true;msgEl.textContent="enviando…";
+  try{
+    const id=await rpc("pedido_novo",{p_pin:pinEl.value,p_para:para,p_texto:txt});
+    if(id<0){pinOk=false;msgEl.textContent="Senha errada.";b.disabled=false;return}
+    pinOk=true;sessionStorage.setItem("escritorio_pin",pinEl.value);
+    document.getElementById("pTxt").value="";
+    msgEl.textContent=`Pedido #${id} enviado. O Chefe olha a caixa a cada 1 hora (7h às 17h, seg a sex) e a resposta aparece aqui.`;
+    chamarVoce("pedido");somPlay("tarefa");listarPedidos();
+  }catch(e){msgEl.textContent="Não enviou: "+msgErro(e)}
+  b.disabled=false;
+};
+pinEl.addEventListener("change",entrar);
+setInterval(()=>{if(!document.hidden)listarPedidos()},20000);entrar();
+// voz (Chrome/Edge)
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,b=document.getElementById("pMic");
+  if(!SR){b.style.display="none";return}
+  let rec=null;b.onclick=()=>{if(rec){rec.stop();return}
+    rec=new SR();rec.lang="pt-BR";rec.interimResults=true;b.classList.add("on");msgEl.textContent="pode falar…";
+    const base=document.getElementById("pTxt").value;
+    rec.onresult=ev=>{document.getElementById("pTxt").value=(base?base+" ":"")+[...ev.results].map(r=>r[0].transcript).join(" ")};
+    rec.onend=()=>{b.classList.remove("on");rec=null;if(msgEl.textContent==="pode falar…")msgEl.textContent=""};rec.onerror=ev=>{msgEl.textContent="microfone: "+ev.error};rec.start();};
+})();
+
+/* ================= sons (desligados até você ligar) ================= */
+let somOn=localStorage.getItem("escritorio_som")==="1",AC=null,ultTec=0;
+const bSom=document.getElementById("som");
+function rotSom(){bSom.textContent=somOn?"🔊 sons":"🔇 sons"}rotSom();
+bSom.onclick=()=>{somOn=!somOn;localStorage.setItem("escritorio_som",somOn?"1":"0");rotSom();if(somOn)somPlay("oi")};
+function bip(f,d,v,tipo,quando){if(!somOn)return;AC=AC||new (window.AudioContext||window.webkitAudioContext)();const t0=AC.currentTime+(quando||0),o=AC.createOscillator(),g=AC.createGain();o.type=tipo||"square";o.frequency.value=f;g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(0.0001,t0+d);o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+d)}
+function somPlay(k){
+  if(k==="oi"){bip(660,.08,.05);bip(880,.1,.05,"square",.09)}
+  if(k==="tarefa"){bip(523,.09,.05,"triangle");bip(659,.09,.05,"triangle",.1);bip(784,.14,.05,"triangle",.2)}
+  if(k==="pronto"){bip(784,.1,.05,"triangle");bip(1046,.18,.05,"triangle",.11)}
+  if(k==="porta"){bip(180,.06,.08,"sine");bip(180,.06,.08,"sine",.15)}
+}
+function somTick(t){ // teclado baixinho enquanto alguém digita
+  if(!somOn||t-ultTec<180)return;
+  if(ordem.some(id=>ags[id].modo==="mesa"&&est(ags[id].dados.estado)==="trabalhando")){ultTec=t;bip(1800+Math.random()*600,.02,.012,"square")}
+}
 
 /* ================= dados ================= */
 async function get(path){
@@ -294,13 +416,13 @@ function aplicar(lista){
     let ag=ags[a.id];
     if(!ag)ag=ags[a.id]=novoAgente(a);
     ag.travado=trav;
-    const antes=est(ag.dados.estado),depois=est(a.estado);
+    const antes=est(ag.real.estado),depois=est(a.estado);
     if(!primeira&&antes==="parado"&&depois!=="parado")novos.push(ag);
-    if(!primeira&&antes!=="parado"&&depois==="parado")falar(ag,a.id==="analista"?"revisado!":"pronto!",3000);
+    if(!primeira&&antes!=="parado"&&depois==="parado"){falar(ag,a.id==="analista"?"revisado!":"pronto!",3000);somPlay("pronto")}
     if(!primeira&&a.id==="chefe"&&antes==="parado"&&depois!=="parado")chamarVoce("pedido");
     if(!primeira&&a.id==="chefe"&&antes!=="parado"&&depois==="parado")chamarVoce("entrega");
     if(!primeira&&a.id==="analista"&&antes!=="parado"&&depois==="parado")fimAnalise.push(ag);
-    ag.dados=a;ag.nome=a.nome;ag.papel=a.papel;
+    ag.real=a;atualizarDados(ag);ag.nome=a.nome;ag.papel=a.papel;
   }
   // quem passa a tarefa: Chefe → executores; executor mais recente → Analista
   for(const rec of novos){
