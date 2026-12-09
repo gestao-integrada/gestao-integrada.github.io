@@ -84,7 +84,24 @@ const LOOK={
   bi:{hair:"#7a3e1d",style:"coque",skin:"#f6d2b0",shirt:"#8e5bd0",acc:"oculos"},
   operacao:{hair:"#151515",style:"capacete",skin:"#a8714a",shirt:"#f08a24",acc:"colete"},
   redator:{hair:"#e0a93a",style:"longo",skin:"#f2c9a0",shirt:"#2aa198",acc:"caneta"},
-  analista:{hair:"#6a6a78",style:"curto",skin:"#d9a27a",shirt:"#22313f",acc:"lupa"}};
+  analista:{hair:"#6a6a78",style:"curto",skin:"#d9a27a",shirt:"#22313f",acc:"lupa"},
+  voce:{hair:"#1a1a1a",style:"curto",skin:"#c98b5e",shirt:"#ffd35a",acc:"colete"}};
+const PORTA={x:313,y:46};
+const voce={id:"voce",nome:"Você",dados:{estado:"parado"},x:PORTA.x,y:PORTA.y,path:[],modo:"fora",visivel:false,bolha:null,bolhaAte:0,piscar:500,carregando:false,onChegar:null};
+const filaVoce=[];
+function chamarVoce(tipo){filaVoce.push(tipo);proxVoce()}
+function proxVoce(){
+  if(voce.visivel||!filaVoce.length||!ags.chefe)return;
+  const tipo=filaVoce.shift(),ch=ags.chefe,m=MESAS.chefe;
+  voce.visivel=true;voce.x=PORTA.x;voce.y=PORTA.y;voce.carregando=tipo==="pedido";
+  falar(voce,tipo==="pedido"?"tenho um pedido!":"ficou pronto?",2500);
+  ir(voce,{x:m.x+22,y:m.y-6},()=>{
+    voce.modo="livre";
+    if(tipo==="pedido"){voce.carregando=false;falar(voce,"Claude, faz isso pra mim?",2600);setTimeout(()=>falar(ch,"deixa comigo, já distribuo!",2600),900)}
+    else{falar(ch,"pronto, conferido e entregue!",2600);setTimeout(()=>{voce.carregando=true;falar(voce,"valeu!",2000)},900)}
+    setTimeout(()=>ir(voce,PORTA,()=>{voce.visivel=false;voce.carregando=false;proxVoce()}),2600);
+  });
+}
 
 const ags={};let ordem=[];
 function seat(id){const m=MESAS[id];return{x:m.x,y:m.y-6}}
@@ -97,15 +114,15 @@ function ativo(ag){return est(ag.dados.estado)!=="parado"}
 
 /* passar tarefa: quem entrega anda até a mesa de quem recebe, com a folha na mão */
 const fila=[];let entregando=false;
-function entregar(de,para){if(de&&para&&de!==para){fila.push([de,para]);proxEntrega()}}
+function entregar(de,para,txt){if(de&&para&&de!==para){fila.push([de,para,txt||["tarefa pra você!","toma, é com você","deixa comigo!"]]);proxEntrega()}}
 function proxEntrega(){
   if(entregando||!fila.length)return;
-  const [de,para]=fila.shift();entregando=true;
+  const [de,para,tx]=fila.shift();entregando=true;
   const m=MESAS[para.id],destino={x:m.x+(m.x>200?-20:20),y:m.y-6};
-  de.entregando=true;de.carregando=true;de.path=[];falar(de,"tarefa pra você!",3000);
+  de.entregando=true;de.carregando=true;de.path=[];falar(de,tx[0],3000);
   ir(de,destino,()=>{
-    de.carregando=false;de.modo="entregando";falar(de,"toma, é com você",2200);
-    setTimeout(()=>falar(para,"deixa comigo!",2500),800);
+    de.carregando=false;de.modo="entregando";falar(de,tx[1],2200);
+    setTimeout(()=>falar(para,tx[2],2500),800);
     setTimeout(()=>ir(de,seat(de.id),()=>{de.modo="mesa";de.entregando=false;entregando=false;proxEntrega()}),1800);
   });
 }
@@ -129,6 +146,7 @@ function cenario(){
   R(342,84,20,24,"#30364f");R(344,86,16,8,"#4a5275");R(348,98,8,6,"#111");R(350,100,4,3,"#fff");R(345,88,3,2,"#ff5a5a");
   R(12,92,14,14,"#8a5a35");R(10,90,18,3,"#6b4426");R(8,72,8,18,"#2f9e5a");R(16,68,8,22,"#3ddc84");R(22,76,8,14,"#2f9e5a");
   R(130,198,52,16,"#7a3fb0");R(130,192,52,8,"#9a5fd0");R(126,194,6,20,"#6a2fa0");R(180,194,6,20,"#6a2fa0");
+  R(300,8,26,32,"#6b4426");R(302,10,22,30,"#8a5a35");R(320,24,2,3,"#ffd35a");texto("ENTRADA",313,7,"#cfd3ff",4,"center");
   R(244,190,12,22,"#dfe6f0");R(246,180,8,12,"#7fc8ff");R(246,196,8,4,"#9aa3c0");
 }
 function mesa(id,t){
@@ -226,11 +244,14 @@ function frame(t){
   ctx.setTransform(S,0,0,S,0,0);ctx.imageSmoothingEnabled=false;
   cenario();
   for(const id of ordem){const ag=ags[id];garantirNaMesa(ag);passear(ag,t);mover(ag,dt)}
+  if(voce.visivel)mover(voce,dt);
   const cena=[];
   for(const id of Object.keys(MESAS)){cena.push({y:MESAS[id].y-30,f:()=>cadeira(id)});cena.push({y:MESAS[id].y+2,f:()=>mesa(id,t)})}
   for(const id of ordem){const ag=ags[id];cena.push({y:ag.y,f:()=>boneco(ag,t)})}
+  if(voce.visivel)cena.push({y:voce.y,f:()=>{boneco(voce,t);texto("VOCÊ",voce.x,voce.y+8,"#ffd35a",5,"center")}});
   cena.sort((a,b)=>a.y-b.y).forEach(c=>c.f());
   for(const id of ordem)balao(ags[id]);
+  if(voce.visivel)balao(voce);
   if(carregou&&!ordem.length){R(W/2-80,H/2-12,160,20,"rgba(0,0,0,.7)");texto("Nenhum agente cadastrado.",W/2,H/2+1,"#fff",8,"center")}
   requestAnimationFrame(frame);
 }
@@ -257,7 +278,7 @@ async function get(path){
 }
 let primeira=true,carregou=false;
 function aplicar(lista){
-  const agora=Date.now(),novos=[];
+  const agora=Date.now(),novos=[],fimAnalise=[];
   lista=lista.filter(a=>MESAS[a.id]);
   ordem=lista.map(a=>a.id);
   for(let a of lista){
@@ -271,6 +292,9 @@ function aplicar(lista){
     const antes=est(ag.dados.estado),depois=est(a.estado);
     if(!primeira&&antes==="parado"&&depois!=="parado")novos.push(ag);
     if(!primeira&&antes!=="parado"&&depois==="parado")falar(ag,a.id==="analista"?"revisado!":"pronto!",3000);
+    if(!primeira&&a.id==="chefe"&&antes==="parado"&&depois!=="parado")chamarVoce("pedido");
+    if(!primeira&&a.id==="chefe"&&antes!=="parado"&&depois==="parado")chamarVoce("entrega");
+    if(!primeira&&a.id==="analista"&&antes!=="parado"&&depois==="parado")fimAnalise.push(ag);
     ag.dados=a;ag.nome=a.nome;ag.papel=a.papel;
   }
   // quem passa a tarefa: Chefe → executores; executor mais recente → Analista
@@ -280,10 +304,11 @@ function aplicar(lista){
     else if(rec.id!=="chefe")de=ags.chefe;
     if(de)entregar(de,rec);
   }
+  for(const an of fimAnalise)if(ags.chefe)entregar(an,ags.chefe,["parecer pronto, Chefe!","olha o parecer","vou conferir!"]);
   primeira=false;carregou=true;
   const by=Object.fromEntries(lista.map(a=>[a.id,a]));
   const no=id=>{const a=by[id];if(!a)return"";const e=est(a.estado);return `<div class="no ${e}"><b>${esc(a.nome)}</b><small>${esc(e==="parado"?"livre":(a.passo||a.tarefa||NOME_EST[e]))}</small></div>`};
-  document.getElementById("fluxo").innerHTML=`<div class="linha"><div class="no"><b>Você</b><small>pedido</small></div><span class="seta">→</span>${no("chefe")}<span class="seta">→</span><div class="coluna">${no("dev")}${no("bi")}${no("operacao")}${no("redator")}</div><span class="seta">→</span>${no("analista")}<span class="seta">→</span><div class="no"><b>Publicado</b><small>merge / envio</small></div></div>`;
+  document.getElementById("fluxo").innerHTML=`<div class="linha"><div class="no"><b>Você</b><small>pede no chat do projeto</small></div><span class="seta">→</span>${no("chefe")}<span class="seta">→</span><div class="coluna">${no("dev")}${no("bi")}${no("operacao")}${no("redator")}</div><span class="seta">→</span>${no("analista")}<span class="seta">→</span><div class="no"><b>Chefe confere</b><small>revisa o parecer do Analista</small></div><span class="seta">→</span><div class="no"><b>Você recebe</b><small>publicado / entregue</small></div></div>`;
   const n=k=>lista.filter(a=>est(a.estado)===k).length,partes=[];
   if(n("trabalhando"))partes.push(n("trabalhando")+" trabalhando");if(n("revisando"))partes.push(n("revisando")+" revisando");
   if(n("esperando"))partes.push(n("esperando")+" esperando você");if(n("erro"))partes.push(n("erro")+" com erro");
