@@ -299,6 +299,7 @@ cv.addEventListener("click",ev=>{
   det.style.display="block";
   det.innerHTML=`<b>${esc(a.nome)}</b> · ${esc(a.papel)}<br>Estado: <b style="color:${COR_EST[e]}">${NOME_EST[e]}</b>`+(a.tarefa?`<br>Tarefa: ${esc(a.tarefa)}`:"")+(a.passo?`<br>Agora: ${esc(a.passo)}`:"")+(a.progresso!=null?`<br>Progresso: ${esc(a.progresso)}%`:"")+`<br><span style="color:var(--mut)">atualizado ${hora(a.atualizado_em)}</span>`+
     `<div class="cmds">`+(CMDS[alvo.id]||[]).map((c,i)=>`<button type="button" data-i="${i}">${esc(c.nome)}</button>`).join("")+`<button type="button" data-pedir="1" style="background:#262a48">✍️ Pedir outra coisa</button></div><div class="res" id="detRes"></div>`;
+  detAlvo=alvo;if(alvo.ultRes)document.getElementById("detRes").textContent=alvo.ultRes;
   det.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>rodarCmd(alvo,CMDS[alvo.id][+b.dataset.i]));
   det.querySelector("button[data-pedir]").onclick=()=>{document.getElementById("pPara").value=alvo.id;document.getElementById("pTxt").focus()};
   if(alvo.dados.estado==="parado")falar(alvo,"oi! precisa de algo?",2200);
@@ -307,9 +308,9 @@ cv.addEventListener("click",ev=>{
 
 /* ================= comandos rápidos (respondem na hora, lendo o Supabase) ================= */
 const minDesde=t=>(Date.now()-new Date(t))/60000;
-async function ultimas(){return get("v_last_sample?select=device_name,ts,battery_pct,hotspot_on,mobile_data_on,music_on")}
+async function ultimas(){const l=await get("v_last_sample?select=device_name,ts,battery_pct,hotspot_on,mobile_data_on,music_on");if(!l.length)throw new Error("o Monitor não mandou nenhum celular agora");return l}
 const CMDS={
-  chefe:[{nome:"📋 Meus pedidos",passo:"Olhando a caixa de pedidos",f:async()=>{await listarPedidos();const n=pedidosCache.filter(p=>p.status==="novo"||p.status==="em_andamento").length;return pedidosCache.length?`${n} pedido(s) em aberto. A lista está logo abaixo.`:"Coloque a senha na caixa de pedidos para eu mostrar os seus pedidos."}}],
+  chefe:[{nome:"📋 Meus pedidos",passo:"Olhando a caixa de pedidos",f:async()=>{await listarPedidos();const n=pedidosCache.filter(p=>p.status==="novo"||p.status==="em_andamento").length;return !pinOk?"Coloque a senha do Escritório na caixa de pedidos para eu mostrar os seus pedidos.":pedidosCache.length?`${n} pedido(s) em aberto. A lista está logo abaixo.`:"Nenhum pedido ainda."}}],
   bi:[{nome:"📱 Celulares ativos agora",passo:"Contando celulares no Monitor",f:async()=>{const l=await ultimas();const at=l.filter(x=>minDesde(x.ts)<=10).length;return `${at} de ${l.length} celulares mandaram dados nos últimos 10 min.`}},
       {nome:"🔋 Bateria da frota",passo:"Calculando a bateria média",f:async()=>{const l=(await ultimas()).filter(x=>minDesde(x.ts)<=60&&x.battery_pct!=null);if(!l.length)return"Nenhum celular com dado na última hora.";const m=Math.round(l.reduce((a,x)=>a+x.battery_pct,0)/l.length),b=l.filter(x=>x.battery_pct<20).map(x=>x.device_name);return `Bateria média: ${m}% (${l.length} celulares na última hora).`+(b.length?`\nAbaixo de 20%: ${b.join(", ")}.`:"\nNenhum abaixo de 20%.")}}],
   operacao:[{nome:"📵 Sem sinal há +30 min",passo:"Procurando celulares calados",f:async()=>{const l=(await ultimas()).filter(x=>minDesde(x.ts)>30).sort((a,b)=>new Date(a.ts)-new Date(b.ts));return l.length?`${l.length} celular(es) sem mandar dados há mais de 30 min:\n`+l.slice(0,15).map(x=>`• ${x.device_name}: desde ${hora(x.ts)}`).join("\n"):"Todos os celulares mandaram dados nos últimos 30 min."}},
@@ -322,41 +323,52 @@ const CMDS={
 async function rodarCmd(ag,c){
   const res=document.getElementById("detRes");res.textContent="trabalhando…";
   ag.local={estado:"trabalhando",passo:c.passo,tarefa:c.nome,ate:performance.now()+60000};atualizarDados(ag);somPlay("tarefa");
-  let txt;try{[txt]=await Promise.all([c.f(),new Promise(r=>setTimeout(r,2500))])}catch(e){txt="Não consegui: "+e.message}
-  ag.local=null;atualizarDados(ag);falar(ag,txt.split("\n")[0],5000);res.textContent=txt;somPlay("pronto");
+  let txt;try{[txt]=await Promise.all([c.f(),new Promise(r=>setTimeout(r,2500))])}catch(e){txt="Não consegui: "+msgErro(e)}
+  ag.local=null;atualizarDados(ag);falar(ag,txt.split("\n")[0],5000);ag.ultRes=txt;
+  const r2=document.getElementById("detRes");if(r2&&detAlvo===ag)r2.textContent=txt;somPlay("pronto");
 }
 
 /* ================= pedidos pela tela ================= */
-let pedidosCache=[];
+let pedidosCache=[],pinOk=false,detAlvo=null;
+function msgErro(e){const m=String(e&&e.message||e);if(/fetch|network|abort/i.test(m))return"sem conexão com o servidor agora";if(/^\d{3}/.test(m))return"o servidor deu erro ("+m.slice(0,3)+")";return m}
 const pinEl=document.getElementById("pPin"),msgEl=document.getElementById("pMsg");
-pinEl.value=localStorage.getItem("escritorio_pin")||"";
+pinEl.value=sessionStorage.getItem("escritorio_pin")||"";localStorage.removeItem("escritorio_pin");
 async function rpc(fn,body){
   const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
   const t=await r.text();if(!r.ok){let m=t;try{m=JSON.parse(t).message}catch(e){}throw new Error(m)}return t?JSON.parse(t):null;
 }
 const NOME_PED={novo:"na fila",em_andamento:"em andamento",feito:"feito",erro:"erro",cancelado:"cancelado"};
-async function listarPedidos(){
+async function entrar(){
+  pinOk=false;document.getElementById("pLista").innerHTML="";
   if(!pinEl.value)return;
-  try{pedidosCache=await rpc("pedidos_listar",{p_pin:pinEl.value})||[];}catch(e){msgEl.textContent=e.message;return}
+  try{const r=await rpc("escritorio_login",{p_pin:pinEl.value});
+    if(r==="ok"){pinOk=true;sessionStorage.setItem("escritorio_pin",pinEl.value);msgEl.textContent="senha ok";listarPedidos()}
+    else{sessionStorage.removeItem("escritorio_pin");msgEl.textContent="Senha errada."}
+  }catch(e){msgEl.textContent=msgErro(e)}
+}
+async function listarPedidos(){
+  if(!pinOk)return;
+  try{pedidosCache=await rpc("pedidos_listar",{p_pin:pinEl.value})||[];}catch(e){msgEl.textContent=msgErro(e);return}
   const nome=id=>(ags[id]&&ags[id].nome)||id;
   document.getElementById("pLista").innerHTML=pedidosCache.slice(0,8).map(p=>`<div class="ped ${esc(p.status)}"><b>#${p.id}</b> para ${esc(nome(p.para))} · <b>${esc(NOME_PED[p.status]||p.status)}</b> · <span style="color:var(--mut)">${hora(p.criado_em)}</span><br>${esc(p.texto)}`+(p.resposta?`<div class="r">↳ ${esc(p.resposta)}</div>`:"")+`</div>`).join("");
 }
 document.getElementById("pEnv").onclick=async()=>{
   const txt=document.getElementById("pTxt").value.trim(),para=document.getElementById("pPara").value,b=document.getElementById("pEnv");
-  if(!pinEl.value){msgEl.textContent="Coloque a senha do painel.";pinEl.focus();return}
+  if(!pinEl.value){msgEl.textContent="Coloque a senha do Escritório.";pinEl.focus();return}
   if(txt.length<3){msgEl.textContent="Escreva o pedido.";return}
   b.disabled=true;msgEl.textContent="enviando…";
   try{
     const id=await rpc("pedido_novo",{p_pin:pinEl.value,p_para:para,p_texto:txt});
-    localStorage.setItem("escritorio_pin",pinEl.value);
+    if(id<0){pinOk=false;msgEl.textContent="Senha errada.";b.disabled=false;return}
+    pinOk=true;sessionStorage.setItem("escritorio_pin",pinEl.value);
     document.getElementById("pTxt").value="";
     msgEl.textContent=`Pedido #${id} enviado. O Chefe olha a caixa a cada 1 hora (7h às 17h, seg a sex) e a resposta aparece aqui.`;
     chamarVoce("pedido");somPlay("tarefa");listarPedidos();
-  }catch(e){msgEl.textContent="Não enviou: "+e.message}
+  }catch(e){msgEl.textContent="Não enviou: "+msgErro(e)}
   b.disabled=false;
 };
-pinEl.addEventListener("change",listarPedidos);
-setInterval(()=>{if(!document.hidden)listarPedidos()},20000);listarPedidos();
+pinEl.addEventListener("change",entrar);
+setInterval(()=>{if(!document.hidden)listarPedidos()},20000);entrar();
 // voz (Chrome/Edge)
 (()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,b=document.getElementById("pMic");
   if(!SR){b.style.display="none";return}
@@ -364,7 +376,7 @@ setInterval(()=>{if(!document.hidden)listarPedidos()},20000);listarPedidos();
     rec=new SR();rec.lang="pt-BR";rec.interimResults=true;b.classList.add("on");msgEl.textContent="pode falar…";
     const base=document.getElementById("pTxt").value;
     rec.onresult=ev=>{document.getElementById("pTxt").value=(base?base+" ":"")+[...ev.results].map(r=>r[0].transcript).join(" ")};
-    rec.onend=()=>{b.classList.remove("on");rec=null;msgEl.textContent=""};rec.onerror=ev=>{msgEl.textContent="microfone: "+ev.error};rec.start();};
+    rec.onend=()=>{b.classList.remove("on");rec=null;if(msgEl.textContent==="pode falar…")msgEl.textContent=""};rec.onerror=ev=>{msgEl.textContent="microfone: "+ev.error};rec.start();};
 })();
 
 /* ================= sons (desligados até você ligar) ================= */
