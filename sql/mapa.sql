@@ -23,6 +23,7 @@ begin
   select * into c from bi_config where id = 1;
   return json_build_object(
     'agora', now(),
+    'coleta', (select max(coletado_em) from viagens),   -- última coleta da TFleet (viagem aberta depois disso ainda não aparece)
     'config', json_build_object('sem_sinal_min', c.mapa_sem_sinal_min, 'tol_atraso_min', c.mapa_tol_atraso_min,
                                 'ideal', c.mapa_ideal, 'lugares', c.lugares),
     'onibus', (

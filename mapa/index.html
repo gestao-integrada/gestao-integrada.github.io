@@ -60,11 +60,40 @@ aside{background:var(--card);border-right:1px solid var(--line);overflow:auto;di
 .leg{background:#fff;padding:6px 9px;border-radius:8px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.3);line-height:1.6}
 .leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
 .aviso{margin:0 10px 8px;font-size:12px;background:#fff1e6;color:#9a3412;border-radius:8px;padding:6px 8px}
-@media (max-width:760px){
-  #vApp{grid-template-columns:1fr;grid-template-rows:auto 55% 1fr}
-  header{grid-column:1}
-  aside{order:3;border-right:0;border-top:1px solid var(--line)}
-}
+.grupos{display:flex;gap:5px;padding:0 10px 8px;flex-wrap:wrap}
+.grupos button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600}
+.grupos button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.grupos button small{font-weight:400;opacity:.75}
+.opc{display:contents}
+#bMenu,.alca{display:none}
+.coleta{font-size:11px;color:var(--mut);padding:0 10px 6px}
+/* ---------- celular: mapa em tela cheia + painel de baixo recolhível ---------- */
+body.mob #vApp{display:block;position:relative;height:100%}
+body.mob header{position:relative;z-index:1001;padding:6px 8px;gap:6px}
+body.mob header h1{font-size:15px}
+body.mob header .sub{display:block;font-size:11px}
+body.mob header .opc{display:none;width:100%;gap:12px;flex-wrap:wrap}
+body.mob header.aberto .opc{display:flex}
+body.mob #bMenu{display:inline-block}
+body.mob #bSair{display:none}
+body.mob header.aberto #bSair{display:inline-block}
+body.mob #mapa{position:absolute;left:0;right:0;bottom:0;top:var(--hdr,48px);height:auto}
+body.mob aside{position:absolute;left:0;right:0;bottom:0;z-index:1000;border:0;border-radius:14px 14px 0 0;
+  box-shadow:0 -4px 16px rgba(0,0,0,.35);max-height:calc(100% - var(--hdr,48px) - 40px)}
+body.mob aside:not(.aberta) .lista,body.mob aside:not(.aberta) .busca,body.mob aside:not(.aberta) .grupos,
+body.mob aside:not(.aberta) #avisos,body.mob aside:not(.aberta) .coleta{display:none}
+body.mob aside.aberta{height:62%}
+body.mob .alca{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px 2px;border:0;background:none;width:100%;font-weight:700;font-size:13px}
+body.mob .alca::before{content:"";position:absolute;left:50%;top:5px;width:38px;height:4px;border-radius:2px;background:#cbd5e1;transform:translateX(-50%)}
+body.mob .kpis{display:flex;overflow-x:auto;gap:5px;padding:6px 8px 8px;scrollbar-width:none}
+body.mob .kpis::-webkit-scrollbar{display:none}
+body.mob .kpi{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px}
+body.mob .kpi b{font-size:15px;display:inline}
+body.mob .kpi span{font-size:11.5px;white-space:nowrap}
+body.mob .it .t div{max-width:none}
+body.mob .leaflet-bottom{bottom:var(--folha,64px)}
+body.mob .leg{display:none}
+
 </style>
 </head>
 <body>
@@ -81,16 +110,22 @@ aside{background:var(--card);border-right:1px solid var(--line);overflow:auto;di
 <div id="vApp" class="hidden">
   <header>
     <h1>Mapa ao vivo da frota <span class="sub" id="atual"></span></h1>
-    <label><input type="checkbox" id="cCercas" checked> Cercas</label>
-    <label><input type="checkbox" id="cRotas"> Todas as rotas</label>
-    <label><input type="checkbox" id="cSemViagem" checked> Sem viagem</label>
+    <span class="opc" id="opc">
+      <label><input type="checkbox" id="cCercas" checked> Cercas</label>
+      <label><input type="checkbox" id="cRotas"> Todas as rotas</label>
+      <label><input type="checkbox" id="cSemViagem" checked> Sem viagem</label>
+    </span>
     <button class="btn sm" id="bAtualizar">Atualizar</button>
+    <button class="btn sm" id="bMenu" aria-label="Opções">☰</button>
     <button class="btn sm" id="bSair">Sair</button>
   </header>
   <aside>
+    <button class="alca" id="bAlca"><span id="alcaTxt">Lista</span><span id="alcaSeta">▲</span></button>
     <div class="kpis" id="kpis"></div>
+    <div class="grupos" id="grupos"></div>
     <div class="busca"><input id="fBusca" placeholder="Buscar ônibus, linha, motorista…"></div>
     <div id="avisos"></div>
+    <div class="coleta" id="coleta"></div>
     <div class="lista" id="lista"></div>
   </aside>
   <div id="mapa"></div>
@@ -119,7 +154,7 @@ const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e
   set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
 const hm=s=>s?new Date(s).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Belem"}):"—";
 const idade=m=>m==null?"sem posição":m<1?"agora":m<60?m+" min atrás":m<1440?Math.floor(m/60)+" h "+(m%60)+" min atrás":"mais de 1 dia";
-let TOKEN=null, DADOS=null, FILTRO=null, MAPA=null, CAM={}, MARK={}, SEL=null, TIMER=null, PRIMEIRA=true, ROTAS_TODAS=null;
+let TOKEN=null, DADOS=null, FILTRO=null, MAPA=null, CAM={}, MARK={}, SEL=null, TIMER=null, PRIMEIRA=true, ROTAS_TODAS=null, GRUPO=null;
 
 async function rpc(fn,body){
   const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
@@ -145,7 +180,7 @@ $("bSair").onclick=async()=>{try{await rpc("bi_sair",{p_token:TOKEN})}catch(e){}
 function entrar(tk){
   TOKEN=tk;$("vLogin").classList.add("hidden");$("vApp").classList.remove("hidden");
   const o=ls.get(K_OPC)||{};if(o.cercas===false)$("cCercas").checked=false;if(o.rotas)$("cRotas").checked=true;if(o.semViagem===false)$("cSemViagem").checked=false;
-  criarMapa();carregar();
+  ajustarCelular();criarMapa();ajustarCelular();carregar();
   TIMER=setInterval(()=>{if(!document.hidden)carregar()},ATUALIZA_S*1000);
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TOKEN)carregar()});
@@ -167,15 +202,21 @@ async function carregar(){
   try{DADOS=await rpc("mapa_frota",{p_token:TOKEN})}
   catch(err){$("atual").textContent="· erro: "+err.message;return}
   $("atual").textContent="· atualizado "+hm(DADOS.agora)+" (a cada "+ATUALIZA_S+" s)";
-  desenharCercas();desenhar();
+  $("coleta").textContent=DADOS.coleta?"Viagens da TFleet: última coleta às "+hm(DADOS.coleta)+" (a cada 30 min). Viagem aberta depois disso ainda não aparece.":"";
+  desenharCercas();desenhar();ajustarCelular();
   if($("cRotas").checked)rotasTodas();
 }
 
+// grupo da viagem pelo tipo de linha da TFleet (ADM, TURNO 02 12X12, INTERNO…)
+const GRUPOS=[["ADM","ADM"],["TURNO","Turno"],["INTERNO","Interno"],["OUTRO","Sem viagem / outro"]];
+function grupoDe(b){const t=String(b.turno||"").toUpperCase();
+  return t.startsWith("TURNO")?"TURNO":t.startsWith("ADM")?"ADM":t.startsWith("INTERNO")?"INTERNO":"OUTRO"}
 function visiveis(){
   const q=$("fBusca").value.trim().toLowerCase(),sv=$("cSemViagem").checked;
   return (DADOS.onibus||[]).filter(b=>{
     if(!sv&&b.estado==="sem_viagem"&&FILTRO!=="sem_viagem")return false;
     if(FILTRO&&b.estado!==FILTRO)return false;
+    if(GRUPO&&grupoDe(b)!==GRUPO)return false;
     if(q&&![b.frota,b.linha,b.motorista,b.placa,b.empresa,b.turno].some(x=>String(x||"").toLowerCase().includes(q)))return false;
     return true;
   });
@@ -187,6 +228,10 @@ function desenhar(){
   const cont={};todos.forEach(b=>cont[b.estado]=(cont[b.estado]||0)+1);
   $("kpis").innerHTML=Object.entries(EST).map(([k,e])=>`<button class="kpi${FILTRO===k?" on":""}" data-k="${k}"><b>${cont[k]||0}</b><span><i style="background:${e.cor}"></i>${e.nome}</span></button>`).join("");
   $("kpis").querySelectorAll(".kpi").forEach(el=>el.onclick=()=>{FILTRO=FILTRO===el.dataset.k?null:el.dataset.k;desenhar()});
+  const cg={};todos.forEach(b=>{const g=grupoDe(b);cg[g]=(cg[g]||0)+1});
+  $("grupos").innerHTML=`<button class="${GRUPO?"":"on"}" data-g="">Todos <small>${todos.length}</small></button>`+
+    GRUPOS.filter(([g])=>cg[g]||GRUPO===g).map(([g,n])=>`<button class="${GRUPO===g?"on":""}" data-g="${g}">${n} <small>${cg[g]||0}</small></button>`).join("");
+  $("grupos").querySelectorAll("button").forEach(el=>el.onclick=()=>{GRUPO=el.dataset.g||null;desenhar()});
   const semGps=todos.filter(b=>b.lat==null);
   $("avisos").innerHTML=semGps.length?`<div class="aviso">${semGps.length} ônibus com viagem aberta na TFleet sem posição do Monitor (aparecem só na lista).</div>`:"";
 
@@ -199,6 +244,7 @@ function desenhar(){
       <div class="t"><b>${esc(b.linha||"Sem viagem aberta")}</b>${b.sentido?" · "+esc(b.sentido):""}
       <div>${esc(resumo(b,cfg))}</div></div></div>`;
   });
+  $("alcaTxt").textContent=vis.length+" ônibus na lista"+(FILTRO||GRUPO||$("fBusca").value.trim()?" (filtrado)":"");
   $("lista").innerHTML=html||'<div class="msg" style="padding:10px">Nenhum ônibus nesse filtro.</div>';
   $("lista").querySelectorAll(".it").forEach(el=>el.onclick=()=>focar(el.dataset.f));
 
@@ -291,6 +337,7 @@ function desenharCercas(){
   (DADOS.cercas||[]).forEach(c=>L.polygon(c.pontos,{color:c.cor||"#2563eb",weight:2,fillOpacity:.12}).bindTooltip(esc(c.nome),{sticky:true}).addTo(CAM.cercas));
 }
 function focar(f){
+  if(document.body.classList.contains("mob"))folha(false);
   const m=MARK[f];
   if(m){MAPA.setView(m.getLatLng(),Math.max(MAPA.getZoom(),15));m.openPopup()}
   else{const b=(DADOS.onibus||[]).find(x=>x.frota===f);if(b)L.popup().setLatLng(MAPA.getCenter()).setContent(popup(b)+'<div class="msg">Sem posição do Monitor para este ônibus.</div>').openOn(MAPA)}
@@ -301,6 +348,27 @@ $("cRotas").onchange=()=>{salvarOpc();if($("cRotas").checked)rotasTodas();else C
 $("cSemViagem").onchange=()=>{salvarOpc();desenhar()};
 $("fBusca").oninput=()=>{desenhar();if($("cRotas").checked)rotasTodas()};
 $("bAtualizar").onclick=carregar;
+/* ---------- celular ---------- */
+// Celular de verdade: tela estreita, OU Chrome em "site para computador" (janela larga num aparelho de toque estreito).
+function ajustarCelular(){
+  const sw=Math.min(screen.width||9999,screen.height||9999),toque=matchMedia("(pointer:coarse)").matches;
+  const desk=toque&&sw<=600&&innerWidth>sw*1.3;   // modo computador num celular
+  const mob=innerWidth<=760||desk;
+  document.body.classList.toggle("mob",mob);
+  const z=desk?Math.min(3,innerWidth/sw):1;          // aumenta só a parte de texto (o mapa fica normal)
+  document.querySelector("header").style.zoom=z;document.querySelector("aside").style.zoom=z;
+  const lg=document.querySelector(".leaflet-control-container");if(lg)lg.style.zoom=z;
+  const h=document.querySelector("header").getBoundingClientRect().height;
+  document.body.style.setProperty("--hdr",h+"px");
+  const a=document.querySelector("aside");
+  document.body.style.setProperty("--folha",(mob?(a.getBoundingClientRect().height/z)+6:0)+"px");
+  if(MAPA)MAPA.invalidateSize();
+}
+function folha(abrir){const a=document.querySelector("aside");a.classList.toggle("aberta",abrir);$("alcaSeta").textContent=abrir?"▼":"▲";
+  setTimeout(ajustarCelular,0)}
+$("bAlca").onclick=()=>folha(!document.querySelector("aside").classList.contains("aberta"));
+$("bMenu").onclick=()=>{document.querySelector("header").classList.toggle("aberto");setTimeout(ajustarCelular,0)};
+addEventListener("resize",ajustarCelular);
 iniciar();
 </script>
 <script src="../central-voltar.js"></script>
