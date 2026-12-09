@@ -64,7 +64,7 @@ aside h2{font-size:14px;margin:0 0 8px}
     <div id="pedir">
       <div class="ptit">💬 Falar com o Chefe <span>(ou com um agente)</span> <button id="som" type="button" title="Liga/desliga os sons">🔇 sons</button></div>
       <div class="plinha">
-        <select id="pPara" aria-label="Para quem"><option value="chefe">Chefe (Claude)</option><option value="dev">Desenvolvedor</option><option value="bi">Dados/BI</option><option value="operacao">Operação</option><option value="redator">Redator</option><option value="analista">Analista</option></select>
+        <select id="pPara" aria-label="Para quem"><option value="todos">Todos</option><option value="chefe">Chefe (Claude)</option><option value="dev">Desenvolvedor</option><option value="bi">Dados/BI</option><option value="operacao">Operação</option><option value="redator">Redator</option><option value="analista">Analista</option></select>
         <input id="pPin" type="password" inputmode="numeric" placeholder="senha" aria-label="Senha do painel" autocomplete="off">
       </div>
       <div class="plinha"><textarea id="pTxt" rows="2" placeholder="Escreva o pedido… ex.: BI, quantos ônibus ficaram com ocupação acima de 90% ontem?"></textarea>
@@ -358,12 +358,13 @@ document.getElementById("pEnv").onclick=async()=>{
   if(txt.length<3){msgEl.textContent="Escreva o pedido.";return}
   b.disabled=true;msgEl.textContent="enviando…";
   try{
-    const id=await rpc("pedido_novo",{p_pin:pinEl.value,p_para:para,p_texto:txt});
+    const id=await rpc("pedido_novo",{p_pin:pinEl.value,p_para:para==="todos"?"chefe":para,p_texto:para==="todos"?"[Para todos] "+txt:txt});
     if(id<0){pinOk=false;msgEl.textContent="Senha errada.";b.disabled=false;return}
     pinOk=true;sessionStorage.setItem("escritorio_pin",pinEl.value);
     document.getElementById("pTxt").value="";
     msgEl.textContent=`Pedido #${id} enviado. O Chefe olha a caixa a cada 1 hora (7h às 17h, seg a sex) e a resposta aparece aqui.`;
     chamarVoce("pedido");somPlay("tarefa");listarPedidos();
+    if(para==="todos")ordem.forEach((id,i)=>setTimeout(()=>falar(ags[id],"recebido!",2200),400+i*300));
   }catch(e){msgEl.textContent="Não enviou: "+msgErro(e)}
   b.disabled=false;
 };
