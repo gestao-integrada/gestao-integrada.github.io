@@ -96,14 +96,17 @@ function falar(ag,txt,ms){ag.bolha=txt;ag.bolhaAte=performance.now()+(ms||3500)}
 function ativo(ag){return est(ag.dados.estado)!=="parado"}
 
 /* passar tarefa: quem entrega anda até a mesa de quem recebe, com a folha na mão */
-function entregar(de,para){
-  if(!de||!para||de===para)return;
+const fila=[];let entregando=false;
+function entregar(de,para){if(de&&para&&de!==para){fila.push([de,para]);proxEntrega()}}
+function proxEntrega(){
+  if(entregando||!fila.length)return;
+  const [de,para]=fila.shift();entregando=true;
   const m=MESAS[para.id],destino={x:m.x+(m.x>200?-20:20),y:m.y-6};
-  de.carregando=true;falar(de,"tarefa pra você!",3000);
+  de.entregando=true;de.carregando=true;de.path=[];falar(de,"tarefa pra você!",3000);
   ir(de,destino,()=>{
-    de.carregando=false;falar(de,"toma, é com você",2200);
-    setTimeout(()=>falar(para,"deixa comigo!",2500),700);
-    setTimeout(()=>ir(de,seat(de.id),()=>{de.modo="mesa"}),1600);
+    de.carregando=false;de.modo="entregando";falar(de,"toma, é com você",2200);
+    setTimeout(()=>falar(para,"deixa comigo!",2500),800);
+    setTimeout(()=>ir(de,seat(de.id),()=>{de.modo="mesa";de.entregando=false;entregando=false;proxEntrega()}),1800);
   });
 }
 
@@ -133,13 +136,13 @@ function mesa(id,t){
   R(x,y,60,14,"#8a5a35");R(x,y,60,2,"#a8744a");R(x,y+14,60,4,"#6b4426");R(x+2,y+18,4,10,"#5a3920");R(x+54,y+18,4,10,"#5a3920");
   const mx=m.x+(dir>0?-28:12),tela=e==="erro"?"#5a1010":e==="parado"?"#1b2233":"#0e2a1c";
   R(mx,y-14,16,12,"#111");R(mx+1,y-13,14,10,tela);R(mx+6,y-2,4,2,"#111");
-  if(e==="trabalhando"||e==="revisando"){const cor=e==="revisando"?"#f5b942":"#3ddc84";for(let i=0;i<4;i++){const w=3+((t/140+i*3)%10);R(mx+2,y-12+i*2.4,Math.min(w,12),1,cor)}}
+  if((e==="trabalhando"||e==="revisando")&&!(ag&&ag.travado)){const cor=e==="revisando"?"#f5b942":"#3ddc84";for(let i=0;i<4;i++){const w=3+((t/140+i*3)%10);R(mx+2,y-12+i*2.4,Math.min(w,12),1,cor)}}
   if(e==="erro"&&(t/300|0)%2)texto("!",mx+8,y-5,"#ff5a5a",9,"center");
   R(m.x-8,y+3,16,4,"#d8dbe6");R(m.x-8,y+3,16,1,"#fff");
   R(x+(dir>0?50:4),y+2,6,6,"#f4f4f4");R(x+(dir>0?51:5),y+3,4,1,"#6b3a1a");
   if(id==="analista"){R(x+4,y+2,8,6,"#fff7c0");R(x+5,y+4,6,1,"#c0a000")}
   if(id==="chefe"){R(x+46,y+1,10,7,"#ffd35a");R(x+48,y+3,6,1,"#a07000")}
-  R(m.x-22,y+20,44,9,"#232842");R(m.x-20,y+23,3,3,COR_EST[e]);texto(ag?ag.nome:id,m.x+2,y+27,"#eef0ff",6,"center");
+  R(m.x-28,y+20,56,9,"#232842");R(m.x-25,y+23,3,3,ag&&ag.travado?"#8a8fa8":COR_EST[e]);texto(ag?ag.nome:id,m.x+2,y+27,"#eef0ff",6,"center");
 }
 function cadeira(id){const m=MESAS[id];R(m.x-8,m.y-22,16,14,"#5a3f8a");R(m.x-8,m.y-22,16,2,"#7a5fb0");R(m.x-9,m.y-10,18,4,"#4a2f7a")}
 function boneco(ag,t){
@@ -172,27 +175,30 @@ function boneco(ag,t){
   if(ag.modo==="cafe"){R(x+11,y+13,3,3,"#fff");R(x+12,y+13,1,1,"#6b3a1a");if((t/400|0)%2)R(x+12,y+10,1,2,"rgba(255,255,255,.6)")}
   if(e==="esperando"){const b=(t/300|0)%2;R(x+3,y-13-b,7,8,"#5aa9ff");texto("?",x+6.5,y-6.5-b,"#fff",7,"center")}
   if(e==="erro"){R(x+3,y-13,7,8,"#ff5a5a");texto("!",x+6.5,y-6.5,"#fff",7,"center")}
+  if(ag.travado&&e!=="erro"){R(x+1,y-13,11,8,"#8a8fa8");texto("…",x+6.5,y-7,"#fff",7,"center")}
 }
 function balao(ag){
   const e=est(ag.dados.estado);let txt=null;
   if(performance.now()<ag.bolhaAte)txt=ag.bolha;else if(e!=="parado"&&ag.modo==="mesa")txt=ag.dados.passo||ag.dados.tarefa||NOME_EST[e];
-  if(!txt)return;if(txt.length>34)txt=txt.slice(0,33)+"…";
-  ctx.save();ctx.font="bold 6px ui-monospace,Consolas,monospace";
-  const w=Math.ceil(ctx.measureText(txt).width)+8,ax=Math.round(ag.x),bx=Math.max(2,Math.min(W-w-2,ax-w/2)),by=Math.max(2,Math.round(ag.y)-42);
-  R(bx,by,w,11,"#111");R(bx+1,by+1,w-2,9,"#fff");R(ax-2,by+11,4,2,"#111");R(ax-1,by+10,2,2,"#fff");
-  ctx.fillStyle="#111";ctx.fillText(txt,bx+4,by+8);ctx.restore();
+  if(!txt)return;
+  const f=cv.clientWidth&&cv.clientWidth<600?10:6,hh=f+5,lim=f>6?22:34;
+  if(txt.length>lim)txt=txt.slice(0,lim-1)+"…";
+  ctx.save();ctx.font=`bold ${f}px ui-monospace,Consolas,monospace`;
+  const w=Math.ceil(ctx.measureText(txt).width)+8,ax=Math.round(ag.x),bx=Math.max(2,Math.min(W-w-2,ax-w/2)),by=Math.max(2,Math.round(ag.y)-36-hh);
+  R(bx,by,w,hh,"#111");R(bx+1,by+1,w-2,hh-2,"#fff");R(ax-2,by+hh,4,2,"#111");R(ax-1,by+hh-1,2,2,"#fff");
+  ctx.fillStyle="#111";ctx.fillText(txt,bx+4,by+f+1);ctx.restore();
 }
 
 /* ================= comportamento ================= */
 const PAPO=[["e aí, tudo certo?","tudo tranquilo!"],["viu o DDS hoje?","vi sim, ficou bom!"],["bora um café?","bora!"],["muito alerta hoje?","só uns falsos"],["ônibus chegou cedo!","boa!"]];
 function passear(ag,t){
-  if(ag.path.length||ativo(ag)||ag.carregando||t<ag.proxPasseio)return;
+  if(ag.path.length||ativo(ag)||ag.entregando||t<ag.proxPasseio)return;
   ag.proxPasseio=t+8000+Math.random()*9000;
-  const livres=ordem.map(id=>ags[id]).filter(o=>o&&o!==ag&&!ativo(o)&&!o.path.length&&!o.carregando&&o.modo!=="sofa");
+  const livres=ordem.map(id=>ags[id]).filter(o=>o&&o!==ag&&!ativo(o)&&!o.path.length&&!o.entregando&&o.modo!=="sofa");
   if(Math.random()<0.3&&livres.length){
     const o=livres[Math.random()*livres.length|0],p=PAPO[Math.random()*PAPO.length|0];
     o.proxPasseio=t+12000;
-    ir(ag,{x:o.x+(o.x>W/2?-14:14),y:o.y},()=>{ag.modo="papo";falar(ag,p[0],2600);setTimeout(()=>falar(o,p[1],2400),1600)});
+    ir(ag,{x:o.x+(o.x>W/2?-14:14),y:o.y},()=>{ag.modo="papo";falar(ag,p[0],2600);setTimeout(()=>{if(!o.entregando&&!ativo(o))falar(o,p[1],2400)},1600)});
     return;
   }
   const k=["cafe","planta","sofa","janela","agua","quadro","mesa","mesa"][Math.random()*8|0];
@@ -207,7 +213,7 @@ function mover(ag,dt){
   else{ag.x+=dx/d*v;ag.y+=dy/d*v}
 }
 function garantirNaMesa(ag){
-  if(!ativo(ag)||ag.modo==="mesa"||ag.carregando)return;
+  if(!ativo(ag)||ag.modo==="mesa"||ag.entregando)return;
   const s=seat(ag.id);
   if(ag.path.length){const f=ag.path[ag.path.length-1];if(f.x===s.x&&f.y===s.y)return}
   falar(ag,"opa, chegou tarefa!",2000);ir(ag,s,()=>ag.modo="mesa");
@@ -252,13 +258,16 @@ async function get(path){
 let primeira=true,carregou=false;
 function aplicar(lista){
   const agora=Date.now(),novos=[];
-  ordem=lista.map(a=>a.id).filter(id=>MESAS[id]);
+  lista=lista.filter(a=>MESAS[a.id]);
+  ordem=lista.map(a=>a.id);
   for(let a of lista){
     if(!MESAS[a.id])continue;
-    const min=(agora-new Date(a.atualizado_em))/60000;
-    if(est(a.estado)!=="parado"&&min>TRAVADO_MIN)a={...a,passo:`travado? sem notícia há ${Math.round(min)} min`};
+    const tt=new Date(a.atualizado_em).getTime(),min=isFinite(tt)?(agora-tt)/60000:0;
+    const trav=est(a.estado)!=="parado"&&min>TRAVADO_MIN;
+    if(trav)a={...a,passo:`travado? sem notícia há ${Math.round(min)} min`};
     let ag=ags[a.id];
     if(!ag)ag=ags[a.id]=novoAgente(a);
+    ag.travado=trav;
     const antes=est(ag.dados.estado),depois=est(a.estado);
     if(!primeira&&antes==="parado"&&depois!=="parado")novos.push(ag);
     if(!primeira&&antes!=="parado"&&depois==="parado")falar(ag,a.id==="analista"?"revisado!":"pronto!",3000);
@@ -269,14 +278,16 @@ function aplicar(lista){
     let de=null;
     if(rec.id==="analista")de=lista.filter(a=>["dev","bi","operacao","redator"].includes(a.id)).sort((a,b)=>new Date(b.atualizado_em)-new Date(a.atualizado_em)).map(a=>ags[a.id])[0];
     else if(rec.id!=="chefe")de=ags.chefe;
-    if(de&&!de.path.length&&!de.carregando)entregar(de,rec);
+    if(de)entregar(de,rec);
   }
   primeira=false;carregou=true;
   const by=Object.fromEntries(lista.map(a=>[a.id,a]));
   const no=id=>{const a=by[id];if(!a)return"";const e=est(a.estado);return `<div class="no ${e}"><b>${esc(a.nome)}</b><small>${esc(e==="parado"?"livre":(a.passo||a.tarefa||NOME_EST[e]))}</small></div>`};
   document.getElementById("fluxo").innerHTML=`<div class="linha"><div class="no"><b>Você</b><small>pedido</small></div><span class="seta">→</span>${no("chefe")}<span class="seta">→</span><div class="coluna">${no("dev")}${no("bi")}${no("operacao")}${no("redator")}</div><span class="seta">→</span>${no("analista")}<span class="seta">→</span><div class="no"><b>Publicado</b><small>merge / envio</small></div></div>`;
-  const ativos=lista.filter(a=>est(a.estado)!=="parado").length;
-  document.getElementById("info").textContent=`${ativos} de ${lista.length} agentes trabalhando · atualizado ${hora(agora)} · atualiza a cada 4 s`;
+  const n=k=>lista.filter(a=>est(a.estado)===k).length,partes=[];
+  if(n("trabalhando"))partes.push(n("trabalhando")+" trabalhando");if(n("revisando"))partes.push(n("revisando")+" revisando");
+  if(n("esperando"))partes.push(n("esperando")+" esperando você");if(n("erro"))partes.push(n("erro")+" com erro");
+  document.getElementById("info").textContent=`${partes.length?partes.join(", "):"todos livres"} (de ${lista.length}) · atualizado ${hora(agora)} · atualiza a cada 4 s`;
 }
 function feed(evs,lista){
   const nome=Object.fromEntries(lista.map(a=>[a.id,a.nome]));
