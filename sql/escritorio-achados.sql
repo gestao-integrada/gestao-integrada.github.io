@@ -42,9 +42,7 @@ begin
   if n>0 then r:=r||jsonb_build_object('agente','redator','nivel','voce','texto',n||' demanda(s) a fornecedores com prazo vencido no quadro de Demandas.'); end if;
   select count(*) into n from sol_cartoes where status='Sem resposta';
   if n>0 then r:=r||jsonb_build_object('agente','redator','nivel','sozinho','texto',n||' demanda(s) sem resposta do fornecedor: o robô reenvia a cobrança.'); end if;
-  -- Eventos (justificativas)
-  select count(*) into n from ev_eventos where situacao='aguardando' and prazo<agora;
-  if n>0 then r:=r||jsonb_build_object('agente','redator','nivel','voce','texto',n||' evento(s) aguardando justificativa com prazo vencido (painel Eventos).'); end if;
+  -- Eventos com prazo vencido: retirado a pedido do Mizael (09/12), não precisa controlar aqui.
   -- Aberturas erradas
   select count(*) into n from abt_casos where situacao='aberto' and data_local>=(agora at time zone 'America/Belem')::date-7;
   select count(*) into m from abt_casos where situacao='aberto';

@@ -48,6 +48,7 @@ aside h2{font-size:14px;margin:0 0 8px}
 #det .cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#det .res{margin-top:8px;white-space:pre-wrap;color:#d8dcff}
 #dica{position:fixed;z-index:50;pointer-events:none;display:none;max-width:260px;padding:7px 9px;border:2px solid #444a78;border-radius:6px;background:#11132a;color:#fff;font:13px system-ui,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 4px 14px #0008}
 .achados{margin-bottom:12px}.achados .ev b{color:#fff}.achados .ok{color:#3ddc84}
+#resp .rp{margin-top:10px;padding:10px;border:3px solid #ffd35a;border-radius:8px;background:#2a2610;font-size:13px}#resp .rp b{color:#ffd35a}#resp .rp .r{white-space:pre-wrap;margin:4px 0 6px;color:#fff;font-family:system-ui,"Segoe UI",sans-serif}#resp button{background:#3ddc84;color:#062;border:0;border-radius:6px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
 #det{margin-top:10px;padding:10px;border:2px solid #444a78;border-radius:6px;background:#1c1f36;font-size:12px;display:none}
 </style>
 </head>
@@ -62,7 +63,7 @@ aside h2{font-size:14px;margin:0 0 8px}
   <section>
     <canvas id="jogo" width="1536" height="896" aria-label="Escritório animado com os agentes"></canvas>
     <div class="fluxo" id="fluxo"></div>
-    <div id="det"></div><div id="dica"></div>
+    <div id="resp"></div><div id="det"></div><div id="dica"></div>
     <div id="pedir">
       <div class="ptit">💬 Falar com o Chefe <span>(ou com um agente)</span> <button id="som" type="button" title="Liga/desliga os sons">🔇 sons</button></div>
       <div class="plinha">
@@ -143,7 +144,7 @@ function novoAgente(a){const s=seat(a.id);return{id:a.id,nome:a.nome,papel:a.pap
 function ir(ag,para,onChegar){ag.path=rota({x:ag.x,y:ag.y},para);ag.onChegar=onChegar||null;ag.modo="andando"}
 function falar(ag,txt,ms){ag.bolha=txt;ag.bolhaAte=performance.now()+(ms||3500)}
 function ativo(ag){return est(ag.dados.estado)!=="parado"}
-function atualizarDados(ag){ag.dados=(ag.local&&performance.now()<ag.local.ate)?{...ag.real,estado:ag.local.estado,passo:ag.local.passo,tarefa:ag.local.tarefa}:ag.real}
+function atualizarDados(ag){let d=(ag.local&&performance.now()<ag.local.ate)?{...ag.real,estado:ag.local.estado,passo:ag.local.passo,tarefa:ag.local.tarefa}:ag.real;if(est(d.estado)==="parado"&&typeof pedidoDoAgente==="function"){const x=pedidoDoAgente(ag.id);if(x)d={...d,...x}}ag.dados=d}
 
 /* passar tarefa: quem entrega anda até a mesa de quem recebe, com a folha na mão */
 const fila=[];let entregando=false;
@@ -237,14 +238,15 @@ function boneco(ag,t){
   if(ag.travado&&e!=="erro"){R(x+1,y-13,11,8,"#8a8fa8");texto("…",x+6.5,y-7,"#fff",7,"center")}
 }
 function balao(ag){
-  const e=est(ag.dados.estado);let txt=null;
-  if(performance.now()<ag.bolhaAte)txt=ag.bolha;else if(e!=="parado"&&ag.modo==="mesa")txt=ag.dados.passo||ag.dados.tarefa||NOME_EST[e];
+  const e=est(ag.dados.estado);let txt=null,amarelo=false;
+  const pend=ag.id!=="voce"?pendentes().filter(p=>donoPed(p)===ag.id):[];
+  if(performance.now()<ag.bolhaAte)txt=ag.bolha;else if(pend.length){txt="📩 resposta #"+pend[0].id+(pend.length>1?" +"+(pend.length-1):"");amarelo=true}else if(e!=="parado"&&ag.modo==="mesa")txt=ag.dados.passo||ag.dados.tarefa||NOME_EST[e];
   if(!txt)return;
   const f=cv.clientWidth&&cv.clientWidth<600?10:6,hh=f+5,lim=f>6?22:34;
   if(txt.length>lim)txt=txt.slice(0,lim-1)+"…";
   ctx.save();ctx.font=`600 ${f}px system-ui,"Segoe UI",Roboto,Arial,sans-serif`;
   const w=Math.ceil(ctx.measureText(txt).width)+8,ax=Math.round(ag.x),bx=Math.max(2,Math.min(W-w-2,ax-w/2)),by=Math.max(2,Math.round(ag.y)-36-hh);
-  R(bx,by,w,hh,"#111");R(bx+1,by+1,w-2,hh-2,"#fff");R(ax-2,by+hh,4,2,"#111");R(ax-1,by+hh-1,2,2,"#fff");
+  const fundo=amarelo?((performance.now()/500|0)%2?"#ffd35a":"#fff1b8"):"#fff";R(bx,by,w,hh,"#111");R(bx+1,by+1,w-2,hh-2,fundo);R(ax-2,by+hh,4,2,"#111");R(ax-1,by+hh-1,2,2,fundo);
   ctx.fillStyle="#111";ctx.fillText(txt,bx+4,by+f+1);ctx.restore();
 }
 
@@ -275,6 +277,7 @@ async function analisar(){
   let l=[],sis=null;
   try{l=await get("v_last_sample?select=device_name,ts,battery_pct,plugged,hotspot_on,music_on,app_version")}catch(e){}
   try{sis=await rpc("escritorio_achados",{})}catch(e){}
+  l=l.filter(x=>!ehTeste(x));
   const h=horaBelem().getHours(),expediente=h>=5&&h<=22;
   const vivos=l.filter(x=>minDesde(x.ts)<=15),nome=x=>x.device_name||"?",lista=a=>a.slice(0,4).map(nome).join(", ")+(a.length>4?` e +${a.length-4}`:"");
   const calados=l.filter(x=>minDesde(x.ts)>120&&minDesde(x.ts)<=1440*3);
@@ -391,13 +394,15 @@ cv.addEventListener("click",ev=>{
   detAlvo=alvo;if(alvo.ultRes)document.getElementById("detRes").textContent=alvo.ultRes;
   det.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>rodarCmd(alvo,CMDS[alvo.id][+b.dataset.i]));
   det.querySelector("button[data-pedir]").onclick=()=>{document.getElementById("pPara").value=alvo.id;document.getElementById("pTxt").focus()};
-  if(alvo.dados.estado==="parado")falar(alvo,"oi! precisa de algo?",2200);
+  if(pendentes().some(p=>donoPed(p)===alvo.id)){document.getElementById("resp").scrollIntoView({behavior:"smooth",block:"center"})}
+  else if(alvo.dados.estado==="parado")falar(alvo,"oi! precisa de algo?",2200);
   somPlay("oi");
 });
 
 /* ================= comandos rápidos (respondem na hora, lendo o Supabase) ================= */
 const minDesde=t=>(Date.now()-new Date(t))/60000;
-async function ultimas(){const l=await get("v_last_sample?select=device_name,ts,battery_pct,hotspot_on,mobile_data_on,music_on");if(!l.length)throw new Error("o Monitor não mandou nenhum celular agora");return l}
+const ehTeste=x=>/^0+$|teste/i.test(String(x.device_name||"").trim()); // celulares de teste (00, TESTE) não contam aqui
+async function ultimas(){const l=await get("v_last_sample?select=device_name,ts,battery_pct,hotspot_on,mobile_data_on,music_on");l=l.filter(x=>!ehTeste(x));if(!l.length)throw new Error("o Monitor não mandou nenhum celular agora");return l}
 const CMDS={
   chefe:[{nome:"📋 Meus pedidos",passo:"Olhando a caixa de pedidos",f:async()=>{await listarPedidos();const n=pedidosCache.filter(p=>p.status==="novo"||p.status==="em_andamento").length;return !pinOk?"Coloque a senha do Escritório na caixa de pedidos para eu mostrar os seus pedidos.":pedidosCache.length?`${n} pedido(s) em aberto. A lista está logo abaixo.`:"Nenhum pedido ainda."}}],
   bi:[{nome:"📱 Celulares ativos agora",passo:"Contando celulares no Monitor",f:async()=>{const l=await ultimas();const at=l.filter(x=>minDesde(x.ts)<=10).length;return `${at} de ${l.length} celulares mandaram dados nos últimos 10 min.`}},
@@ -418,7 +423,26 @@ async function rodarCmd(ag,c){
 }
 
 /* ================= pedidos pela tela ================= */
-let pedidosCache=[],pinOk=false,detAlvo=null;
+let pedidosCache=[],pinOk=false,detAlvo=null,respPrimeira=true;
+const donoPed=p=>(p.quem&&MESAS[p.quem])?p.quem:(MESAS[p.para]?p.para:"chefe");
+const pendentes=()=>pedidosCache.filter(p=>(p.status==="feito"||p.status==="erro")&&!p.visto_em);
+function mostrarRespostas(){
+  const el=document.getElementById("resp"),pend=pendentes(),nome=id=>(ags[id]&&ags[id].nome)||id;
+  el.innerHTML=pend.slice(0,5).map(p=>`<div class="rp">📩 <b>${esc(nome(donoPed(p)))}</b> respondeu o pedido <b>#${p.id}</b> <span style="color:var(--mut)">(${esc(p.texto.slice(0,60))})</span><div class="r">${esc(p.resposta||(p.status==="erro"?"Não consegui fazer.":"Feito."))}</div><button type="button" data-ok="${p.id}">✔ OK, confirmei</button></div>`).join("");
+  el.querySelectorAll("button[data-ok]").forEach(b=>b.onclick=()=>confirmar(+b.dataset.ok));
+}
+async function confirmar(id){
+  try{await rpc("pedido_visto",{p_pin:pinEl.value,p_id:id})}catch(e){msgEl.textContent="Não confirmou: "+msgErro(e);return}
+  const p=pedidosCache.find(x=>x.id===id);if(p){p.visto_em=new Date().toISOString();const ag=ags[donoPed(p)];if(ag)falar(ag,"valeu! 👍",2000)}
+  mostrarRespostas();somPlay("oi");
+}
+/* pedido em andamento: o agente aparece trabalhando nele mesmo se o robô não avisou o passo */
+function pedidoDoAgente(id){
+  const p=pedidosCache.filter(p=>p.status==="em_andamento"&&donoPed(p)===id).pop();
+  if(p)return{estado:"trabalhando",tarefa:"Pedido #"+p.id,passo:"Fazendo o pedido #"+p.id};
+  if(id==="chefe"){const n=pedidosCache.filter(p=>p.status==="novo").length;if(n)return{estado:"esperando",tarefa:"Caixa de pedidos",passo:n+" pedido(s) na fila"}}
+  return null;
+}
 function msgErro(e){const m=String(e&&e.message||e);if(/fetch|network|abort/i.test(m))return"sem conexão com o servidor agora";if(/^\d{3}/.test(m))return"o servidor deu erro ("+m.slice(0,3)+")";return m}
 const pinEl=document.getElementById("pPin"),msgEl=document.getElementById("pMsg");
 pinEl.value=sessionStorage.getItem("escritorio_pin")||"";localStorage.removeItem("escritorio_pin");
@@ -437,7 +461,12 @@ async function entrar(){
 }
 async function listarPedidos(){
   if(!pinOk)return;
+  const antes=new Set(pendentes().map(p=>p.id));
   try{pedidosCache=await rpc("pedidos_listar",{p_pin:pinEl.value})||[];}catch(e){msgEl.textContent=msgErro(e);return}
+  for(const id of ordem)atualizarDados(ags[id]);
+  const novas=pendentes().filter(p=>!antes.has(p.id));
+  if(novas.length&&!respPrimeira){for(const p of novas){const ag=ags[donoPed(p)];if(ag)falar(ag,"pedido #"+p.id+" pronto!",4000)}somPlay("pronto")}
+  respPrimeira=false;mostrarRespostas();
   const nome=id=>(ags[id]&&ags[id].nome)||id;
   document.getElementById("pLista").innerHTML=pedidosCache.slice(0,8).map(p=>`<div class="ped ${esc(p.status)}"><b>#${p.id}</b> para ${esc(nome(p.para))} · <b>${esc(NOME_PED[p.status]||p.status)}</b> · <span style="color:var(--mut)">${hora(p.criado_em)}</span><br>${esc(p.texto)}`+(p.resposta?`<div class="r">↳ ${esc(p.resposta)}</div>`:"")+`</div>`).join("");
 }
