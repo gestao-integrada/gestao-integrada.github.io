@@ -485,7 +485,7 @@ document.getElementById("pEnv").onclick=async()=>{
     if(id<0){pinOk=false;msgEl.textContent="Senha errada.";b.disabled=false;return}
     pinOk=true;sessionStorage.setItem("escritorio_pin",pinEl.value);
     document.getElementById("pTxt").value="";
-    msgEl.textContent=`Pedido #${id} enviado. O Chefe olha a caixa a cada 1 hora (7h às 17h, seg a sex) e a resposta aparece aqui.`;
+    msgEl.textContent=`Pedido #${id} enviado. O Chefe olha a caixa a cada 1 hora (6h às 22h, todo dia) e a resposta aparece aqui.`;
     chamarVoce("pedido");somPlay("tarefa");listarPedidos();
     if(para==="todos")ordem.forEach((id,i)=>setTimeout(()=>falar(ags[id],"recebido!",2200),400+i*300));
   }catch(e){msgEl.textContent="Não enviou: "+msgErro(e)}
