@@ -89,17 +89,21 @@ const LOOK={
 const PORTA={x:313,y:46};
 const voce={id:"voce",nome:"Você",dados:{estado:"parado"},x:PORTA.x,y:PORTA.y,path:[],modo:"fora",visivel:false,bolha:null,bolhaAte:0,piscar:500,carregando:false,onChegar:null};
 const filaVoce=[];
-function chamarVoce(tipo){filaVoce.push(tipo);proxVoce()}
+function chamarVoce(tipo){if(filaVoce[filaVoce.length-1]!==tipo&&filaVoce.length<2)filaVoce.push(tipo);proxVoce()}
 function proxVoce(){
   if(voce.visivel||!filaVoce.length||!ags.chefe)return;
-  const tipo=filaVoce.shift(),ch=ags.chefe,m=MESAS.chefe;
+  const ch=ags.chefe;
+  if(ch.entregando){setTimeout(proxVoce,1000);return}
+  const tipo=filaVoce.shift(),m=MESAS.chefe;
+  ch.entregando=true;ch.esperaVoce=true; // Chefe fica na mesa esperando você
+  if(ch.modo!=="mesa")ir(ch,seat("chefe"),()=>ch.modo="mesa");
   voce.visivel=true;voce.x=PORTA.x;voce.y=PORTA.y;voce.carregando=tipo==="pedido";
   falar(voce,tipo==="pedido"?"tenho um pedido!":"ficou pronto?",2500);
   ir(voce,{x:m.x+22,y:m.y-6},()=>{
     voce.modo="livre";
     if(tipo==="pedido"){voce.carregando=false;falar(voce,"Claude, faz isso pra mim?",2600);setTimeout(()=>falar(ch,"deixa comigo, já distribuo!",2600),900)}
     else{falar(ch,"pronto, conferido e entregue!",2600);setTimeout(()=>{voce.carregando=true;falar(voce,"valeu!",2000)},900)}
-    setTimeout(()=>ir(voce,PORTA,()=>{voce.visivel=false;voce.carregando=false;proxVoce()}),2600);
+    setTimeout(()=>{ch.entregando=false;ch.esperaVoce=false;ir(voce,PORTA,()=>{voce.visivel=false;voce.carregando=false;proxVoce()})},2600);
   });
 }
 
@@ -117,6 +121,7 @@ const fila=[];let entregando=false;
 function entregar(de,para,txt){if(de&&para&&de!==para){fila.push([de,para,txt||["tarefa pra você!","toma, é com você","deixa comigo!"]]);proxEntrega()}}
 function proxEntrega(){
   if(entregando||!fila.length)return;
+  if(fila[0][0].esperaVoce){setTimeout(proxEntrega,1000);return}
   const [de,para,tx]=fila.shift();entregando=true;
   const m=MESAS[para.id],destino={x:m.x+(m.x>200?-20:20),y:m.y-6};
   de.entregando=true;de.carregando=true;de.path=[];falar(de,tx[0],3000);
