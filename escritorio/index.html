@@ -24,6 +24,7 @@ section{min-width:0}
 .no small{display:block;color:var(--mut);font-size:11px;margin-top:4px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .no.trabalhando{border-color:var(--trab);box-shadow:0 0 0 3px rgba(61,220,132,.25)}
 .no.revisando{border-color:var(--rev)}.no.esperando{border-color:var(--esp)}.no.erro{border-color:var(--err)}
+.no[data-ag]{cursor:pointer}.no[data-ag]:hover{background:#30355a}.no .barra{height:4px;background:#11142a;border-radius:2px;margin-top:6px;overflow:hidden}.no .barra i{display:block;height:100%;background:var(--trab)}
 .seta{color:var(--mut);font-size:18px}.coluna{display:flex;flex-direction:column;gap:8px}
 aside{border:4px solid #0b0c16;border-radius:8px;background:#1c1f36;padding:12px;max-height:680px;overflow:auto}
 aside h2{font-size:14px;margin:0 0 8px}
@@ -385,19 +386,23 @@ cv.addEventListener("click",ev=>{
   let alvo=null,md=1e9;
   for(const id of ordem){const ag=ags[id],d=Math.hypot(ag.x-x,ag.y-10-y);if(d<md){md=d;alvo=ag}}
   for(const id of ordem){const m=MESAS[id],d=Math.hypot(m.x-x,m.y+20-y);if(d<md){md=d;alvo=ags[id]}}
+  if(!alvo||md>30){document.getElementById("det").style.display="none";return}
+  abrirDet(alvo);
+});
+function abrirDet(alvo){
   const det=document.getElementById("det");
-  if(!alvo||md>30){det.style.display="none";return}
   const a=alvo.dados,e=est(a.estado);
+  const ped=pedidosCache.filter(p=>donoPed(p)===alvo.id&&(p.status==="em_andamento"||((p.status==="feito"||p.status==="erro")&&!p.visto_em))).pop();
   det.style.display="block";
-  det.innerHTML=`<b>${esc(a.nome)}</b> · ${esc(a.papel)}<br>Estado: <b style="color:${COR_EST[e]}">${NOME_EST[e]}</b>`+(a.tarefa?`<br>Tarefa: ${esc(a.tarefa)}`:"")+(a.passo?`<br>Agora: ${esc(a.passo)}`:"")+(a.progresso!=null?`<br>Progresso: ${esc(a.progresso)}%`:"")+`<br><span style="color:var(--mut)">atualizado ${hora(a.atualizado_em)}</span>`+
+  det.innerHTML=`<b>${esc(a.nome)}</b> · ${esc(a.papel)}<br>Estado: <b style="color:${COR_EST[e]}">${NOME_EST[e]}</b>`+(a.tarefa?`<br>Tarefa: ${esc(a.tarefa)}`:"")+(a.passo?`<br>Agora: ${esc(a.passo)}`:"")+(a.progresso!=null?`<br>Progresso: ${esc(a.progresso)}%`:"")+(ped?`<br>Pedido #${ped.id}: <i>${esc(ped.texto)}</i>`+(ped.resposta?`<br>↳ ${esc(ped.resposta)}`:""):"")+`<br><span style="color:var(--mut)">atualizado ${hora(a.atualizado_em)}</span>`+
     `<div class="cmds">`+(CMDS[alvo.id]||[]).map((c,i)=>`<button type="button" data-i="${i}">${esc(c.nome)}</button>`).join("")+`<button type="button" data-pedir="1" style="background:#262a48">✍️ Pedir outra coisa</button></div><div class="res" id="detRes"></div>`;
   detAlvo=alvo;if(alvo.ultRes)document.getElementById("detRes").textContent=alvo.ultRes;
   det.querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>rodarCmd(alvo,CMDS[alvo.id][+b.dataset.i]));
   det.querySelector("button[data-pedir]").onclick=()=>{document.getElementById("pPara").value=alvo.id;document.getElementById("pTxt").focus()};
   if(pendentes().some(p=>donoPed(p)===alvo.id)){document.getElementById("resp").scrollIntoView({behavior:"smooth",block:"center"})}
-  else if(alvo.dados.estado==="parado")falar(alvo,"oi! precisa de algo?",2200);
+  else if(alvo.dados.estado==="parado"&&cv.style.display!=="none")falar(alvo,"oi! precisa de algo?",2200);
   somPlay("oi");
-});
+}
 
 /* ================= comandos rápidos (respondem na hora, lendo o Supabase) ================= */
 const minDesde=t=>(Date.now()-new Date(t))/60000;
@@ -568,14 +573,23 @@ function aplicar(lista){
   }
   for(const an of fimAnalise)if(ags.chefe)entregar(an,ags.chefe,["parecer pronto, Chefe!","olha o parecer","vou conferir!"]);
   primeira=false;carregou=true;
-  const by=Object.fromEntries(lista.map(a=>[a.id,a]));
-  const no=id=>{const a=by[id];if(!a)return"";const e=est(a.estado);return `<div class="no ${e}"><b>${esc(a.nome)}</b><small>${esc(e==="parado"?"livre":(a.passo||a.tarefa||NOME_EST[e]))}</small></div>`};
-  document.getElementById("fluxo").innerHTML=`<div class="linha"><div class="no"><b>Você</b><small>pede no chat do projeto</small></div><span class="seta">→</span>${no("chefe")}<span class="seta">→</span><div class="coluna">${no("dev")}${no("bi")}${no("operacao")}${no("redator")}</div><span class="seta">→</span>${no("analista")}<span class="seta">→</span><div class="no"><b>Chefe confere</b><small>revisa o parecer do Analista</small></div><span class="seta">→</span><div class="no"><b>Você recebe</b><small>publicado / entregue</small></div></div>`;
+  desenharFluxo();
   const n=k=>lista.filter(a=>est(a.estado)===k).length,partes=[];
   if(n("trabalhando"))partes.push(n("trabalhando")+" trabalhando");if(n("revisando"))partes.push(n("revisando")+" revisando");
   if(n("esperando"))partes.push(n("esperando")+" esperando você");if(n("erro"))partes.push(n("erro")+" com erro");
   document.getElementById("info").textContent=`${partes.length?partes.join(", "):"todos livres"} (de ${lista.length}) · atualizado ${hora(agora)} · atualiza a cada 4 s`;
 }
+let fluxoHtml="";
+function desenharFluxo(){
+  const fl=document.getElementById("fluxo");if(!fl)return;
+  const no=id=>{const ag=ags[id];if(!ag)return"";const a=ag.dados,e=est(a.estado),pend=pendentes().filter(p=>donoPed(p)===id).length;
+    const txt=e==="parado"?"livre":(a.passo||a.tarefa||NOME_EST[e]),pr=e!=="parado"&&a.progresso!=null?Math.max(0,Math.min(100,+a.progresso)):null;
+    return `<div class="no ${e}" data-ag="${id}" role="button" tabindex="0" title="clique para ver o que está fazendo"><b>${esc(a.nome)}${pend?" 📩":""}</b><small>${esc(txt)}</small>`+(pr!=null?`<div class="barra"><i style="width:${pr}%"></i></div>`:"")+`</div>`};
+  const fila=pedidosCache.filter(p=>p.status==="novo").length,resp=pendentes().length;
+  const h=`<div class="linha"><div class="no${fila?" esperando":""}"><b>Você</b><small>${fila?fila+" pedido(s) na fila":"pede pela caixa abaixo"}</small></div><span class="seta">→</span>${no("chefe")}<span class="seta">→</span><div class="coluna">${no("dev")}${no("bi")}${no("operacao")}${no("redator")}</div><span class="seta">→</span>${no("analista")}<span class="seta">→</span><div class="no${est(ags.chefe&&ags.chefe.dados.estado)==="revisando"?" revisando":""}"><b>Chefe confere</b><small>revisa o parecer do Analista</small></div><span class="seta">→</span><div class="no${resp?" trabalhando":""}"><b>Você recebe</b><small>${resp?resp+" resposta(s) para confirmar":"publicado / entregue"}</small></div></div>`;
+  if(h!==fluxoHtml){fluxoHtml=h;fl.innerHTML=h;fl.querySelectorAll("[data-ag]").forEach(d=>d.onclick=()=>{const ag=ags[d.dataset.ag];if(ag)abrirDet(ag)})}
+}
+setInterval(()=>{if(!document.hidden&&document.getElementById("fluxo").style.display==="block")desenharFluxo()},1000);
 function feed(evs,lista){
   const nome=Object.fromEntries(lista.map(a=>[a.id,a.nome]));
   document.getElementById("feed").innerHTML=evs.length?evs.map(e=>`<div class="ev ${est(e.estado)}"><time>${hora(e.criado_em)}</time><b>${esc(nome[e.agente_id]||e.agente_id)}</b>: ${esc(e.texto)}</div>`).join(""):'<div class="ev">Nenhuma atividade ainda.</div>';
