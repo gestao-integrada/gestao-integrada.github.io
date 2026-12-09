@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escritório dos agentes</title>
+<style>
+:root{--bg:#1b1d2b;--piso1:#2b2f45;--piso2:#262a3e;--parede:#3a3f5c;--mesa:#8a5a35;--mesa2:#6b4426;--txt:#e8e8f0;--mut:#9aa0b8;
+  --trab:#3ddc84;--rev:#f5b942;--esp:#5aa9ff;--err:#ff5a5a;--par:#7a7f99}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px 10px 120px}
+h1{font-size:18px;margin:0;letter-spacing:1px}
+.abas{display:flex;gap:6px;margin-left:auto}
+.abas button{background:#2c3150;color:var(--txt);border:2px solid #4a5075;padding:6px 12px;font:inherit;cursor:pointer}
+.abas button.on{background:#4a5075;border-color:#8a90c0}
+#info{color:var(--mut);font-size:12px;width:100%}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:0 16px 16px}
+section{min-width:0}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}header{padding-left:16px;padding-top:60px}}
+/* ---------- escritório ---------- */
+.sala{position:relative;border:4px solid #11131d;background:
+  repeating-conic-gradient(var(--piso1) 0 25%,var(--piso2) 0 50%) 0 0/48px 48px;padding:70px 18px 18px;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:26px 18px;image-rendering:pixelated}
+.sala:before{content:"";position:absolute;left:0;right:0;top:0;height:52px;background:var(--parede);
+  border-bottom:6px solid #2a2e45}
+.janela{position:absolute;top:8px;width:70px;height:34px;background:linear-gradient(#7fc8ff,#bfe6ff);border:4px solid #23263a}
+.placa{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#23263a;padding:4px 10px;font-size:12px;color:#ffd35a;letter-spacing:2px}
+@media(max-width:700px){.sala{grid-template-columns:repeat(2,1fr)}}
+.posto{position:relative;height:190px}
+.nome{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:12px}
+.nome b{display:block;font-size:13px}
+.nome span{color:var(--mut)}
+.bolha{position:absolute;top:-18px;left:50%;transform:translateX(-50%);max-width:96%;background:#fff;color:#111;
+  font-size:11px;padding:4px 7px;border:2px solid #111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:3}
+.bolha:after{content:"";position:absolute;bottom:-8px;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:#111}
+.bolha.vazia{display:none}
+/* personagem */
+.boneco{position:absolute;left:62%;top:30px;width:34px;margin-left:-17px;z-index:1}
+.cab{width:22px;height:22px;margin:0 auto;background:#f1c27d;border:3px solid #111;position:relative}
+.cab:before{content:"";position:absolute;left:-3px;right:-3px;top:-3px;height:9px;background:var(--cabelo,#3b2a1a);border:3px solid #111;border-bottom:0}
+.olho{position:absolute;top:9px;width:3px;height:3px;background:#111}
+.olho.e{left:4px}.olho.d{right:4px}
+.corpo{width:34px;height:26px;margin-top:-2px;background:var(--roupa,#4a7bd0);border:3px solid #111;position:relative}
+.braco{position:absolute;top:6px;width:8px;height:16px;background:var(--roupa,#4a7bd0);border:3px solid #111}
+.braco.e{left:-8px}.braco.d{right:-8px}
+/* mesa e monitor */
+.mesa{position:absolute;left:8%;right:8%;top:84px;height:34px;background:var(--mesa);border:3px solid #111;box-shadow:0 8px 0 var(--mesa2);z-index:2}
+.monitor{position:absolute;left:32%;top:46px;width:50px;height:36px;margin-left:-25px;background:#111;border:3px solid #111;z-index:2}
+.tela{position:absolute;inset:3px;background:#0c1a12;overflow:hidden}
+.tela i{display:block;height:3px;margin:3px 2px;background:var(--trab);opacity:.0}
+.pe{position:absolute;left:32%;top:82px;width:12px;height:5px;margin-left:-6px;background:#111;z-index:2}
+.caneca{position:absolute;top:74px;right:12%;width:10px;height:10px;background:#e8e8e8;border:2px solid #111;z-index:2}
+.barra{position:absolute;left:12%;right:12%;top:128px;height:8px;background:#11131d;border:2px solid #111;display:none}
+.barra i{display:block;height:100%;background:var(--trab);width:0;transition:width .6s}
+.selo{position:absolute;top:126px;left:0;right:0;text-align:center;font-size:11px;color:var(--mut)}
+.luz{position:absolute;top:66px;left:10%;width:10px;height:10px;border:2px solid #111;background:var(--par);z-index:2}
+/* estados */
+.trabalhando .tela i{opacity:.9;animation:linhas 1.2s steps(4) infinite}
+.trabalhando .tela i:nth-child(2){animation-delay:.3s;width:60%}
+.trabalhando .tela i:nth-child(3){animation-delay:.6s;width:80%}
+.trabalhando .tela i:nth-child(4){animation-delay:.9s;width:40%}
+.trabalhando .braco{animation:digita .25s steps(2) infinite}
+.trabalhando .braco.d{animation-delay:.12s}
+.trabalhando .luz{background:var(--trab);animation:pisca 1s steps(2) infinite}
+.trabalhando .barra,.revisando .barra{display:block}
+.revisando .tela i{opacity:.9;background:var(--rev);animation:linhas 2s steps(4) infinite}
+.revisando .luz{background:var(--rev)}
+.revisando .barra i{background:var(--rev)}
+.revisando .cab{animation:olha 2s steps(2) infinite}
+.esperando .luz{background:var(--esp)}
+.esperando .boneco{animation:respira 2s steps(2) infinite}
+.erro .luz{background:var(--err);animation:pisca .5s steps(2) infinite}
+.erro .tela{background:#2a0b0b}
+.travado .luz{background:var(--par)}.travado .bolha{opacity:.55}.travado .selo{color:var(--err)}
+.vazio{grid-column:1/-1;text-align:center;color:var(--mut);padding:40px 0;position:relative}
+.parado .boneco{top:36px;animation:respira 3s steps(2) infinite}
+.parado .olho{height:1px;top:11px}
+.zz{position:absolute;top:10px;left:72%;font-size:12px;color:var(--mut);display:none;z-index:3}
+.parado .zz{display:block;animation:sobe 2.5s linear infinite}
+@keyframes linhas{0%{transform:translateX(-100%)}100%{transform:translateX(0)}}
+@keyframes digita{0%{transform:translateY(0)}100%{transform:translateY(4px)}}
+@keyframes pisca{50%{opacity:.25}}
+@keyframes olha{0%{transform:translateX(-2px)}100%{transform:translateX(2px)}}
+@keyframes respira{50%{transform:translateY(2px)}}
+@keyframes sobe{0%{opacity:0;transform:translateY(6px)}30%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+/* ---------- fluxo ---------- */
+.fluxo{display:none;border:4px solid #11131d;background:#20233a;padding:20px;overflow-x:auto}
+.linha{display:flex;align-items:center;gap:10px;min-width:820px}
+.no{border:3px solid #4a5075;background:#2c3150;padding:10px;min-width:120px;text-align:center}
+.no small{display:block;color:var(--mut);font-size:11px;margin-top:4px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.no.trabalhando{border-color:var(--trab);box-shadow:0 0 0 3px rgba(61,220,132,.25);animation:pisca 1.4s steps(2) infinite}
+.no.revisando{border-color:var(--rev)}.no.esperando{border-color:var(--esp)}.no.erro{border-color:var(--err)}
+.seta{color:var(--mut);font-size:18px}
+.coluna{display:flex;flex-direction:column;gap:8px}
+/* ---------- painel lateral ---------- */
+aside{border:4px solid #11131d;background:#20233a;padding:12px;max-height:640px;overflow:auto}
+aside h2{font-size:14px;margin:0 0 8px}
+.ev{border-left:4px solid var(--par);padding:4px 8px;margin-bottom:8px;font-size:12px}
+.ev time{color:var(--mut);display:block;font-size:11px}
+.ev.trabalhando{border-color:var(--trab)}.ev.revisando{border-color:var(--rev)}.ev.esperando{border-color:var(--esp)}.ev.erro{border-color:var(--err)}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin-top:10px}
+.leg i{display:inline-block;width:10px;height:10px;margin-right:4px;border:2px solid #111;vertical-align:-1px}
+.aviso{padding:12px;background:#3a1f24;border:2px solid var(--err);margin:0 16px 12px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>ESCRITÓRIO DOS AGENTES</h1>
+  <div class="abas"><button id="bEsc" class="on">Escritório</button><button id="bFlu">Fluxo</button></div>
+  <div id="info">carregando…</div>
+</header>
+<div class="aviso" id="aviso"></div>
+<main>
+  <section>
+    <div class="sala" id="sala">
+      <div class="janela" style="left:30px"></div><div class="janela" style="right:30px"></div>
+      <div class="placa">FROTA · AGENTES</div>
+    </div>
+    <div class="fluxo" id="fluxo"></div>
+    <div class="leg">
+      <span><i style="background:var(--trab)"></i>trabalhando</span>
+      <span><i style="background:var(--rev)"></i>revisando</span>
+      <span><i style="background:var(--esp)"></i>esperando você</span>
+      <span><i style="background:var(--err)"></i>erro</span>
+      <span><i style="background:var(--par)"></i>parado</span>
+    </div>
+  </section>
+  <aside><h2>O que aconteceu</h2><div id="feed"></div></aside>
+</main>
+<script>
+const SB_URL="https://orhuxmsrdnugpogvtnbg.supabase.co";
+const SB_KEY="sb_publishable_Hu4Ns0jDTesWzDmVseAl_Q_ubCJa5wL";
+const LOOK={chefe:["#2b2b2b","#c94f4f"],dev:["#3b2a1a","#4a7bd0"],bi:["#7a4a1a","#8e5bd0"],operacao:["#111","#3a9a5a"],redator:["#c99a3a","#d08a3a"],analista:["#555","#2a8a9a"]};
+const NOME_EST={parado:"parado",trabalhando:"trabalhando",revisando:"revisando",esperando:"esperando você",erro:"erro"};
+const TRAVADO_MIN=15; // ativo sem atualizar há mais que isso = "travado?"
+const EST_OK=["parado","trabalhando","revisando","esperando","erro"];
+const est=e=>EST_OK.includes(e)?e:"parado";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hora=t=>new Date(t).toLocaleString("pt-BR",{timeZone:"America/Belem",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+async function get(path){
+  const ac=new AbortController(), t=setTimeout(()=>ac.abort(),8000);
+  const r=await fetch(SB_URL+"/rest/v1/"+path,{headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},signal:ac.signal}).finally(()=>clearTimeout(t));
+  if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,160));
+  return r.json();
+}
+function montar(ags){
+  const sala=document.getElementById("sala");
+  let vz=document.getElementById("vazio");
+  if(!ags.length){if(!vz){vz=document.createElement("div");vz.id="vazio";vz.className="vazio";vz.textContent="Nenhum agente cadastrado.";sala.appendChild(vz)}return}
+  if(vz)vz.remove();
+  ags.forEach(a=>{
+    if(document.getElementById("p_"+a.id))return;
+    const [cab,roupa]=LOOK[a.id]||["#333","#4a7bd0"];
+    const d=document.createElement("div");
+    d.className="posto parado";d.id="p_"+a.id;d.style.setProperty("--cabelo",cab);d.style.setProperty("--roupa",roupa);
+    d.innerHTML=`<div class="bolha vazia"></div><div class="zz">z z</div>
+      <div class="boneco"><div class="cab"><i class="olho e"></i><i class="olho d"></i></div><div class="corpo"><i class="braco e"></i><i class="braco d"></i></div></div>
+      <div class="monitor"><div class="tela"><i></i><i></i><i></i><i></i></div></div><div class="pe"></div>
+      <div class="luz"></div><div class="caneca"></div><div class="mesa"></div>
+      <div class="barra"><i></i></div><div class="selo"></div>
+      <div class="nome"><b>${esc(a.nome)}</b><span>${esc(a.papel)}</span></div>`;
+    sala.appendChild(d);
+  });
+}
+function atualizar(ags){
+  const agora=Date.now();
+  ags.forEach(a=>{
+    const d=document.getElementById("p_"+a.id);if(!d)return;
+    const e=est(a.estado), min=Math.round((agora-new Date(a.atualizado_em))/60000), trav=e!=="parado"&&min>TRAVADO_MIN;
+    d.className="posto "+e+(trav?" travado":"");
+    const b=d.querySelector(".bolha"), txt=e==="parado"?"":(a.passo||a.tarefa||NOME_EST[e]);
+    b.textContent=txt;b.title=(a.tarefa?a.tarefa+" — ":"")+(a.passo||"");b.classList.toggle("vazia",!txt);
+    d.querySelector(".barra").style.visibility=a.progresso==null?"hidden":"visible";
+    d.querySelector(".barra i").style.width=(a.progresso??0)+"%";
+    d.querySelector(".selo").textContent=trav?`travado? sem notícia há ${min} min`:"";
+  });
+  // fluxo
+  const by=Object.fromEntries(ags.map(a=>[a.id,a]));
+  const no=id=>{const a=by[id];if(!a)return"";const e=est(a.estado);return `<div class="no ${e}"><b>${esc(a.nome)}</b><small>${esc(e==="parado"?"parado":(a.passo||a.tarefa||NOME_EST[e]))}</small></div>`};
+  document.getElementById("fluxo").innerHTML=`<div class="linha">
+    <div class="no"><b>Você</b><small>pedido</small></div><span class="seta">→</span>${no("chefe")}<span class="seta">→</span>
+    <div class="coluna">${no("dev")}${no("bi")}${no("operacao")}${no("redator")}</div><span class="seta">→</span>
+    ${no("analista")}<span class="seta">→</span><div class="no"><b>Publicado</b><small>merge / envio</small></div></div>`;
+  const ativos=ags.filter(a=>est(a.estado)!=="parado").length;
+  document.getElementById("info").textContent=`${ativos} de ${ags.length} agentes em atividade · atualizado ${hora(agora)} · atualiza a cada 4 s`;
+}
+function feed(evs,ags){
+  const nome=Object.fromEntries(ags.map(a=>[a.id,a.nome]));
+  document.getElementById("feed").innerHTML=evs.length?evs.map(e=>`<div class="ev ${est(e.estado)}"><time>${hora(e.criado_em)}</time><b>${esc(nome[e.agente_id]||e.agente_id)}</b>: ${esc(e.texto)}</div>`).join("")
+    :'<div class="ev">Nenhuma atividade ainda.</div>';
+}
+let ocupado=false;
+async function ciclo(){
+  if(ocupado)return; ocupado=true;
+  try{
+    const [ags,evs]=await Promise.all([get("agentes?select=*&order=ordem"),get("agentes_eventos?select=*&order=criado_em.desc&limit=40")]);
+    montar(ags);
+    atualizar(ags);feed(evs,ags);
+    document.getElementById("aviso").style.display="none";
+  }catch(e){
+    const av=document.getElementById("aviso");av.style.display="block";
+    av.textContent="Não consegui ler os agentes no Supabase: "+e.message+". Tentando de novo…";
+  }finally{ocupado=false}
+}
+document.getElementById("bEsc").onclick=()=>{sala.style.display="";fluxo.style.display="none";bEsc.classList.add("on");bFlu.classList.remove("on")};
+document.getElementById("bFlu").onclick=()=>{sala.style.display="none";fluxo.style.display="block";bFlu.classList.add("on");bEsc.classList.remove("on")};
+ciclo();setInterval(()=>{if(!document.hidden)ciclo()},4000);
+</script>
+<script src="../central-voltar.js"></script>
+</body>
+</html>
