@@ -46,6 +46,7 @@ aside h2{font-size:14px;margin:0 0 8px}
 .ped.novo{border-color:var(--esp)}.ped.em_andamento{border-color:var(--trab)}.ped.feito{border-color:#9aa0e0}.ped.erro{border-color:var(--err)}
 .ped .r{margin-top:3px;white-space:pre-wrap;color:#d8dcff}
 #det .cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#det .res{margin-top:8px;white-space:pre-wrap;color:#d8dcff}
+#dica{position:fixed;z-index:50;pointer-events:none;display:none;max-width:260px;padding:7px 9px;border:2px solid #444a78;border-radius:6px;background:#11132a;color:#fff;font:13px system-ui,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 4px 14px #0008}
 #det{margin-top:10px;padding:10px;border:2px solid #444a78;border-radius:6px;background:#1c1f36;font-size:12px;display:none}
 </style>
 </head>
@@ -60,7 +61,7 @@ aside h2{font-size:14px;margin:0 0 8px}
   <section>
     <canvas id="jogo" width="1536" height="896" aria-label="Escritório animado com os agentes"></canvas>
     <div class="fluxo" id="fluxo"></div>
-    <div id="det"></div>
+    <div id="det"></div><div id="dica"></div>
     <div id="pedir">
       <div class="ptit">💬 Falar com o Chefe <span>(ou com um agente)</span> <button id="som" type="button" title="Liga/desliga os sons">🔇 sons</button></div>
       <div class="plinha">
@@ -190,6 +191,12 @@ function mesa(id,t){
   R(x+(dir>0?50:4),y+2,6,6,"#f4f4f4");R(x+(dir>0?51:5),y+3,4,1,"#6b3a1a");
   if(id==="analista"){R(x+4,y+2,8,6,"#fff7c0");R(x+5,y+4,6,1,"#c0a000")}
   if(id==="chefe"){R(x+46,y+1,10,7,"#ffd35a");R(x+48,y+3,6,1,"#a07000")}
+  if(ag&&e!=="parado"&&!ag.travado){ // placa de ocupado + barra de progresso
+    const txt=e==="trabalhando"?"OCUPADO":e==="revisando"?"REVISANDO":e==="esperando"?"AGUARDA VOCÊ":"ERRO",cor=e==="trabalhando"?"#e53935":COR_EST[e],pisca=(t/500|0)%2;
+    ctx.save();ctx.font='700 5px system-ui,"Segoe UI",Roboto,Arial,sans-serif';const w=Math.ceil(ctx.measureText(txt).width)+10;ctx.restore();
+    const px=m.x-w/2,py=y+6;R(px,py,w,8,"#111");R(px+1,py+1,w-2,6,cor);R(px+2,py+3,2,2,pisca?"#fff":cor);texto(txt,m.x+2,py+6,"#fff",5,"center");
+    const pr=Math.max(0,Math.min(100,+ag.dados.progresso||0));if(pr){R(m.x-28,y+29,56,2,"#111");R(m.x-28,y+29,56*pr/100,2,cor)}
+  }
   R(m.x-28,y+20,56,9,"#232842");R(m.x-25,y+23,3,3,ag&&ag.travado?"#8a8fa8":COR_EST[e]);texto(ag?ag.nome:id,m.x+2,y+27,"#ffffff",(ag&&ag.nome.length>11)?5.3:6.5,"center");
 }
 function cadeira(id){const m=MESAS[id];R(m.x-8,m.y-22,16,14,"#5a3f8a");R(m.x-8,m.y-22,16,2,"#7a5fb0");R(m.x-9,m.y-10,18,4,"#4a2f7a")}
@@ -256,7 +263,7 @@ function passear(ag,t){
 }
 function mover(ag,dt){
   if(!ag.path.length)return;
-  const a=ag.path[0],dx=a.x-ag.x,dy=a.y-ag.y,d=Math.hypot(dx,dy),v=0.07*dt;
+  const a=ag.path[0],dx=a.x-ag.x,dy=a.y-ag.y,d=Math.hypot(dx,dy),v=(ativo(ag)&&!ag.entregando?0.16:0.07)*dt;
   if(d<=v){ag.x=a.x;ag.y=a.y;ag.path.shift();if(!ag.path.length){ag.modo="livre";const f=ag.onChegar;ag.onChegar=null;f&&f()}}
   else{ag.x+=dx/d*v;ag.y+=dy/d*v}
 }
@@ -288,6 +295,27 @@ function frame(t){
 }
 requestAnimationFrame(frame);
 
+function agenteEm(ev){
+  const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*W,y=(ev.clientY-r.top)/r.height*H;
+  let alvo=null,md=1e9;
+  for(const id of ordem){const ag=ags[id],d=Math.hypot(ag.x-x,ag.y-10-y);if(d<md){md=d;alvo=ag}}
+  for(const id of ordem){const m=MESAS[id],d=Math.hypot(m.x-x,m.y+20-y);if(d<md){md=d;alvo=ags[id]}}
+  return md<=30?alvo:null;
+}
+const dica=document.getElementById("dica");
+cv.addEventListener("mousemove",ev=>{
+  const ag=agenteEm(ev);
+  if(!ag){dica.style.display="none";cv.style.cursor="";return}
+  const a=ag.dados,e=est(a.estado);cv.style.cursor="pointer";
+  dica.innerHTML=`<b>${esc(a.nome)}</b> · <b style="color:${COR_EST[e]}">${NOME_EST[e]}</b>`+
+    (e==="parado"?`<br><span style="color:#aab">sem tarefa agora</span>`:(a.tarefa?`<br>Tarefa: ${esc(a.tarefa)}`:"")+(a.passo?`<br>Agora: ${esc(a.passo)}`:"")+(a.progresso!=null?`<br>Progresso: ${esc(a.progresso)}%`:""))+
+    `<br><span style="color:#aab">desde ${hora(a.atualizado_em)} · clique p/ comandos</span>`;
+  dica.style.display="block";
+  const w=dica.offsetWidth,h=dica.offsetHeight;
+  dica.style.left=Math.min(innerWidth-w-8,ev.clientX+14)+"px";
+  dica.style.top=(ev.clientY+14+h>innerHeight?ev.clientY-h-10:ev.clientY+14)+"px";
+});
+cv.addEventListener("mouseleave",()=>{dica.style.display="none"});
 cv.addEventListener("click",ev=>{
   const r=cv.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*W,y=(ev.clientY-r.top)/r.height*H;
   let alvo=null,md=1e9;
