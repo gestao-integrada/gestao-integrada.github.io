@@ -47,6 +47,7 @@ aside h2{font-size:14px;margin:0 0 8px}
 .ped .r{margin-top:3px;white-space:pre-wrap;color:#d8dcff}
 #det .cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#det .res{margin-top:8px;white-space:pre-wrap;color:#d8dcff}
 #dica{position:fixed;z-index:50;pointer-events:none;display:none;max-width:260px;padding:7px 9px;border:2px solid #444a78;border-radius:6px;background:#11132a;color:#fff;font:13px system-ui,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 4px 14px #0008}
+.achados{margin-bottom:12px}.achados .ev b{color:#fff}.achados .ok{color:#3ddc84}
 #det{margin-top:10px;padding:10px;border:2px solid #444a78;border-radius:6px;background:#1c1f36;font-size:12px;display:none}
 </style>
 </head>
@@ -78,11 +79,13 @@ aside h2{font-size:14px;margin:0 0 8px}
       <span><i style="background:var(--rev)"></i>revisando</span>
       <span><i style="background:var(--esp)"></i>esperando você</span>
       <span><i style="background:var(--err)"></i>erro</span>
-      <span><i style="background:var(--par)"></i>livre (passeando)</span>
+      <span><i style="background:var(--par)"></i>livre</span>
       <span>· clique num agente para ver o que ele está fazendo</span>
     </div>
   </section>
-  <aside><h2>O que aconteceu</h2><div id="feed"></div></aside>
+  <aside><h2>Precisa de você</h2><div id="precisa" class="achados"><div class="ev">Olhando o sistema…</div></div>
+  <h2>Eles resolvem sozinhos</h2><div id="sozinhos" class="achados"></div>
+  <h2>O que aconteceu</h2><div id="feed"></div></aside>
 </main>
 <script>
 "use strict";
@@ -136,7 +139,7 @@ const ags={};let ordem=[];
 function seat(id){const m=MESAS[id];return{x:m.x,y:m.y-6}}
 function gapDe(x){return GAPS.reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a)}
 function rota(de,para){const g1=gapDe(de.x),g2=gapDe(para.x);return[{x:g1,y:de.y},{x:g1,y:AISLE},{x:g2,y:AISLE},{x:g2,y:para.y},{x:para.x,y:para.y}]}
-function novoAgente(a){const s=seat(a.id);return{id:a.id,nome:a.nome,papel:a.papel,dados:a,real:a,local:null,x:s.x,y:s.y,path:[],modo:"mesa",bolha:null,bolhaAte:0,proxPasseio:performance.now()+2000+Math.random()*6000,piscar:Math.random()*3000,carregando:false,onChegar:null}}
+function novoAgente(a){const s=seat(a.id);return{id:a.id,nome:a.nome,papel:a.papel,dados:a,real:a,local:null,x:s.x,y:s.y,path:[],modo:"mesa",bolha:null,bolhaAte:0,proxPasseio:performance.now()+30000+Math.random()*90000,piscar:Math.random()*3000,carregando:false,onChegar:null}}
 function ir(ag,para,onChegar){ag.path=rota({x:ag.x,y:ag.y},para);ag.onChegar=onChegar||null;ag.modo="andando"}
 function falar(ag,txt,ms){ag.bolha=txt;ag.bolhaAte=performance.now()+(ms||3500)}
 function ativo(ag){return est(ag.dados.estado)!=="parado"}
@@ -149,11 +152,13 @@ function proxEntrega(){
   if(entregando||!fila.length)return;
   if(fila[0][0].esperaVoce){setTimeout(proxEntrega,1000);return}
   const [de,para,tx]=fila.shift();entregando=true;
-  const m=MESAS[para.id],destino={x:m.x+(m.x>200?-20:20),y:m.y-6};
+  // vai até onde o agente ESTÁ (mesmo fora da mesa); ele para e espera
+  para.path=[];para.onChegar=null;if(para.modo==="andando")para.modo="livre";para.esperandoFolha=true;
+  const naMesa=para.modo==="mesa",m=MESAS[para.id],destino=naMesa?{x:m.x+(m.x>200?-20:20),y:m.y-6}:{x:para.x+(para.x>W/2?-14:14),y:para.y};
   de.entregando=true;de.carregando=true;de.path=[];falar(de,tx[0],3000);somPlay("tarefa");
   ir(de,destino,()=>{
     de.carregando=false;de.modo="entregando";falar(de,tx[1],2200);
-    setTimeout(()=>falar(para,tx[2],2500),800);
+    setTimeout(()=>{falar(para,tx[2],2500);para.esperandoFolha=false;if(para.modo!=="mesa")ir(para,seat(para.id),()=>para.modo="mesa")},800);
     setTimeout(()=>ir(de,seat(de.id),()=>{de.modo="mesa";de.entregando=false;entregando=false;proxEntrega()}),1800);
   });
 }
@@ -169,10 +174,9 @@ function cenario(){
   const ag=horaBelem(),h=ag.getHours(),noite=h>=18||h<6;
   const ceu=noite?["#1a1f4a","#2b2f6a"]:(h<8||h>=17)?["#f39c6b","#ffd08a"]:["#7fc8ff","#c8ecff"];
   for(const x of [96,134]){R(x,6,30,22,"#232842");R(x+2,8,26,18,ceu[1]);R(x+2,8,26,9,ceu[0]);R(x+14,8,2,18,"#232842");if(noite){R(x+6,11,1,1,"#fff");R(x+21,14,1,1,"#fff")}else{R(x+5,20,8,2,"#2f9e5a");R(x+18,19,7,3,"#2f9e5a")}}
-  R(236,6,56,24,"#e9edf5");R(236,6,56,2,"#c7cde0");R(236,28,56,2,"#9aa3c0");R(242,12,20,2,"#3f7fe0");R(242,17,30,2,"#d64550");R(242,22,14,2,"#3ddc84");R(276,12,10,10,"#ffd35a");
-  R(196,8,18,18,"#232842");R(198,10,14,14,"#f4f4f4");
-  const cx=205,cy=17,mn=ag.getMinutes(),hr=ag.getHours()%12;
-  ctx.strokeStyle="#222";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin(mn/60*6.283)*5,cy-Math.cos(mn/60*6.283)*5);ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin((hr+mn/60)/12*6.283)*3,cy-Math.cos((hr+mn/60)/12*6.283)*3);ctx.stroke();
+  R(232,4,64,30,"#e9edf5");R(232,4,64,2,"#c7cde0");R(232,32,64,2,"#9aa3c0");quadro();
+  {const hh=String(ag.getHours()).padStart(2,"0"),mm=String(ag.getMinutes()).padStart(2,"0"),dp=ag.getSeconds()%2?":":" ";
+   R(186,9,40,17,"#111");R(187,10,38,15,"#0b1a10");texto(hh+dp+mm,206,21,"#3dff8a",11,"center")}
   R(20,10,60,16,"#232842");texto("FROTA",50,21,"#ffd35a",7,"center");
   R(342,84,20,24,"#30364f");R(344,86,16,8,"#4a5275");R(348,98,8,6,"#111");R(350,100,4,3,"#fff");R(345,88,3,2,"#ff5a5a");
   R(12,92,14,14,"#8a5a35");R(10,90,18,3,"#6b4426");R(8,72,8,18,"#2f9e5a");R(16,68,8,22,"#3ddc84");R(22,76,8,14,"#2f9e5a");
@@ -244,22 +248,79 @@ function balao(ag){
   ctx.fillStyle="#111";ctx.fillText(txt,bx+4,by+f+1);ctx.restore();
 }
 
+/* quadro da parede: números reais de hoje (agentes_eventos) */
+let HOJE={tarefas:0,pedidos:0,rank:[]};
+function quadro(){
+  texto(`HOJE: ${HOJE.tarefas} tarefa${HOJE.tarefas===1?"":"s"} · ${HOJE.pedidos} pedido${HOJE.pedidos===1?"":"s"}`,264,12,"#232842",4.6,"center");
+  const top=HOJE.rank.slice(0,3),mx=Math.max(1,...top.map(x=>x[1]));
+  if(!top.length){texto("ninguém terminou nada ainda",264,22,"#8a8fa8",4,"center");return}
+  top.forEach(([id,n],i)=>{const y=16+i*5.4,nm=(ags[id]?ags[id].nome:id).replace(/\s*\(.*\)/,"");
+    texto(`${i+1}º ${nm.slice(0,9)}`,235,y+3.6,"#232842",3.8);R(260,y,30*n/mx,3.4,["#3f7fe0","#3ddc84","#f5b942"][i]);texto(String(n),292,y+3.4,"#232842",3.6,"right")});
+}
+function calcHoje(evs){
+  const ini=horaBelem();ini.setHours(0,0,0,0);
+  const desl=Date.now()-horaBelem().getTime(),corte=ini.getTime()+desl;
+  const ult={},cont={};let ped=0;
+  for(const e of evs){if(new Date(e.criado_em).getTime()<corte)continue;
+    if(/^Pedido novo #/.test(e.texto||""))ped++;
+    else{const a=ult[e.agente_id],b=est(e.estado);if(b==="parado"&&(a==="trabalhando"||a==="revisando"))cont[e.agente_id]=(cont[e.agente_id]||0)+1;ult[e.agente_id]=b}}
+  const rank=Object.entries(cont).sort((a,b)=>b[1]-a[1]);
+  HOJE={tarefas:rank.reduce((a,x)=>a+x[1],0),pedidos:ped,rank};
+}
+
+/* ================= achados reais do sistema (Monitor) ================= */
+let ACHADOS={precisa:[],sozinhos:[],papo:[]};
+function vNum(v){return String(v||"").split(/[^0-9]+/).filter(Boolean).slice(0,3).reduce((a,x)=>a*1000+(+x),0)}
+async function analisar(){
+  let l=[],sis=null;
+  try{l=await get("v_last_sample?select=device_name,ts,battery_pct,plugged,hotspot_on,music_on,app_version")}catch(e){}
+  try{sis=await rpc("escritorio_achados",{})}catch(e){}
+  const h=horaBelem().getHours(),expediente=h>=5&&h<=22;
+  const vivos=l.filter(x=>minDesde(x.ts)<=15),nome=x=>x.device_name||"?",lista=a=>a.slice(0,4).map(nome).join(", ")+(a.length>4?` e +${a.length-4}`:"");
+  const calados=l.filter(x=>minDesde(x.ts)>120&&minDesde(x.ts)<=1440*3);
+  const roteador=vivos.filter(x=>x.hotspot_on),musica=vivos.filter(x=>x.music_on);
+  const bat=vivos.filter(x=>x.battery_pct!=null&&x.battery_pct<15&&!x.plugged);
+  const vmax=Math.max(0,...l.map(x=>vNum(x.app_version))),velhos=vivos.filter(x=>x.app_version&&vNum(x.app_version)<vmax);
+  const P=[],S=[],Z=[];
+  if(expediente&&calados.length){P.push(`<b>${calados.length} celular(es) sem sinal há mais de 2 h</b>: ${esc(lista(calados))}. Alguém precisa olhar no ônibus (desligado, sem chip ou app fechado).`);Z.push(["operacao",`Chefe, ${calados.length} celular(es) calados há +2 h`,"vou pôr na lista do Mizael"])}
+  if(roteador.length){P.push(`<b>Roteador ligado</b> em ${esc(lista(roteador))}. Falar com o motorista (passageiros não usam).`);Z.push(["operacao",`roteador ligado em ${roteador.length} ônibus`,"isso é com o Mizael, anotei"])}
+  if(musica.length){P.push(`<b>Música tocando</b> em ${esc(lista(musica))}.`);Z.push(["operacao",`música tocando em ${musica.length} celular(es)`,"anotado pro Mizael"])}
+  if(bat.length){P.push(`<b>Bateria abaixo de 15% sem carregar</b>: ${esc(lista(bat))}. Ver cabo/carregador.`);Z.push(["bi",`${bat.length} celular(es) com bateria baixa sem carregar`,"Mizael precisa ver o cabo"])}
+  if(velhos.length)S.push(`${velhos.length} celular(es) com o Monitor desatualizado: atualizam sozinhos pelo GitHub.`),Z.push(["dev",`${velhos.length} celular(es) com app antigo`,"esses atualizam sozinhos, beleza"]);
+  S.push(`Volume dos celulares: o app volta para 100% sozinho.`);
+  if(vivos.length)Z.push(["bi",`${vivos.length} de ${l.length} celulares mandando dados agora`,vivos.length<l.length/2&&expediente?"tá baixo, fica de olho":"ok, segue o jogo"]);
+  // achados do sistema inteiro (API TFleet, WhatsApp, totem, vistorias, ocorrências, demandas, eventos, aberturas, arquivo, pedidos)
+  const RESP={voce:["anotei pro Mizael","isso é com o Mizael, vai pra lista dele","Mizael precisa decidir, anotado"],sozinho:["beleza, deixa rodar","ok, vocês resolvem","fica de olho, então"],ok:["ótimo","beleza","segue o jogo"]};
+  if(Array.isArray(sis))for(const a of sis){const tx=String(a.texto||"");if(!tx)continue;
+    if(a.nivel==="voce")P.push(esc(tx));else if(a.nivel==="sozinho")S.push(tx);
+    const rs=RESP[a.nivel]||RESP.ok;Z.push([ags[a.agente]?a.agente:"analista",tx.length>60?tx.slice(0,58)+"…":tx,rs[Math.random()*rs.length|0]])}
+  else if(sis===null)S.push("(não consegui ler os outros painéis agora; olhando só o Monitor)");
+  Z.push(["analista",P.length?`conferi tudo: ${P.length} ponto(s) para o Mizael`:"conferi o sistema: nada para o Mizael agora","valeu, Analista"]);
+  ACHADOS={precisa:P,sozinhos:S,papo:Z};
+  document.getElementById("precisa").innerHTML=P.length?P.slice(0,6).map(t=>`<div class="ev erro">${t}</div>`).join(""):'<div class="ev ok">Nada para você agora. ✔</div>';
+  document.getElementById("sozinhos").innerHTML=S.map(t=>`<div class="ev">${esc(t)}</div>`).join("");
+}
+/* conversa: o agente fala da mesa dele com o Chefe sobre um achado real */
+let papoI=0;
+function conversar(){
+  const z=ACHADOS.papo;if(!z.length||!ags.chefe)return;
+  const [id,fala,resp]=z[papoI++%z.length],a=ags[id],ch=ags.chefe;
+  if(!a||ativo(a)||a.entregando||performance.now()<a.bolhaAte||performance.now()<ch.bolhaAte)return;
+  falar(a,(id==="chefe"?"":"")+fala,4200);setTimeout(()=>{if(!ch.entregando)falar(ch,resp,3200)},2000);
+}
+
 /* ================= comportamento ================= */
-const PAPO=[["e aí, tudo certo?","tudo tranquilo!"],["viu o DDS hoje?","vi sim, ficou bom!"],["bora um café?","bora!"],["muito alerta hoje?","só uns falsos"],["ônibus chegou cedo!","boa!"]];
 function passear(ag,t){
-  if(ag.path.length||ativo(ag)||ag.entregando||t<ag.proxPasseio)return;
-  ag.proxPasseio=t+8000+Math.random()*9000;
-  const livres=ordem.map(id=>ags[id]).filter(o=>o&&o!==ag&&!ativo(o)&&!o.path.length&&!o.entregando&&o.modo!=="sofa");
-  if(Math.random()<0.3&&livres.length){
-    const o=livres[Math.random()*livres.length|0],p=PAPO[Math.random()*PAPO.length|0];
-    o.proxPasseio=t+12000;
-    ir(ag,{x:o.x+(o.x>W/2?-14:14),y:o.y},()=>{ag.modo="papo";falar(ag,p[0],2600);setTimeout(()=>{if(!o.entregando&&!ativo(o))falar(o,p[1],2400)},1600)});
-    return;
-  }
-  const k=["cafe","planta","sofa","janela","agua","quadro","mesa","mesa"][Math.random()*8|0];
-  if(k==="mesa"){ir(ag,seat(ag.id),()=>ag.modo="mesa");return}
-  const p=PONTOS[k];
-  ir(ag,{x:p.x+(Math.random()*16-8),y:p.y+(Math.random()*4-2)},()=>{ag.modo=k==="cafe"?"cafe":k==="sofa"?"sofa":"livre";if(k==="cafe")falar(ag,"cafezinho…",2000)});
+  if(ag.path.length||ativo(ag)||ag.entregando||ag.esperandoFolha||t<ag.proxPasseio)return;
+  ag.proxPasseio=t+120000+Math.random()*180000; // sai da mesa a cada 2 a 5 min, só um pouco
+  if(ag.modo!=="mesa"){ir(ag,seat(ag.id),()=>ag.modo="mesa");return}
+  if(ordem.some(id=>ags[id]!==ag&&ags[id].modo!=="mesa"&&!ativo(ags[id])))return; // um de cada vez fora da mesa
+  const k=["agua","cafe","agua","janela","sofa"][Math.random()*5|0],p=PONTOS[k];
+  ir(ag,{x:p.x+(Math.random()*10-5),y:p.y+(Math.random()*4-2)},()=>{
+    ag.modo=k==="sofa"?"sofa":k==="cafe"?"cafe":"livre";
+    if(k==="cafe")falar(ag,"um cafezinho e já volto",2000);if(k==="agua")falar(ag,"água rapidinho",1800);
+    ag.proxPasseio=performance.now()+(k==="sofa"?25000:9000); // depois volta pra mesa
+  });
 }
 function mover(ag,dt){
   if(!ag.path.length)return;
@@ -268,7 +329,7 @@ function mover(ag,dt){
   else{ag.x+=dx/d*v;ag.y+=dy/d*v}
 }
 function garantirNaMesa(ag){
-  if(!ativo(ag)||ag.modo==="mesa"||ag.entregando)return;
+  if(!ativo(ag)||ag.modo==="mesa"||ag.entregando||ag.esperandoFolha)return;
   const s=seat(ag.id);
   if(ag.path.length){const f=ag.path[ag.path.length-1];if(f.x===s.x&&f.y===s.y)return}
   falar(ag,"opa, chegou tarefa!",2000);ir(ag,s,()=>ag.modo="mesa");
@@ -478,8 +539,8 @@ let ocupado=false;
 async function ciclo(){
   if(ocupado)return;ocupado=true;
   try{
-    const [lista,evs]=await Promise.all([get("agentes?select=*&order=ordem"),get("agentes_eventos?select=*&order=criado_em.desc&limit=40")]);
-    aplicar(lista);feed(evs,lista);document.getElementById("aviso").style.display="none";
+    const [lista,evs]=await Promise.all([get("agentes?select=*&order=ordem"),get("agentes_eventos?select=*&order=criado_em.desc&limit=300")]);
+    aplicar(lista);feed(evs.slice(0,40),lista);calcHoje(evs.slice().reverse());document.getElementById("aviso").style.display="none";
   }catch(e){const av=document.getElementById("aviso");av.style.display="block";av.textContent="Não consegui ler os agentes no Supabase: "+e.message+". Tentando de novo…"}
   finally{ocupado=false}
 }
@@ -487,6 +548,7 @@ const bE=document.getElementById("bEsc"),bF=document.getElementById("bFlu"),fl=d
 bE.onclick=()=>{cv.style.display="";fl.style.display="none";bE.classList.add("on");bF.classList.remove("on")};
 bF.onclick=()=>{cv.style.display="none";fl.style.display="block";bF.classList.add("on");bE.classList.remove("on")};
 ciclo();setInterval(()=>{if(!document.hidden)ciclo()},4000);
+analisar();setInterval(()=>{if(!document.hidden)analisar()},120000);setInterval(()=>{if(!document.hidden)conversar()},20000);
 </script>
 <script src="../central-voltar.js"></script>
 </body>
