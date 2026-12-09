@@ -445,7 +445,7 @@ async function confirmar(id){
 function pedidoDoAgente(id){
   const p=pedidosCache.filter(p=>p.status==="em_andamento"&&donoPed(p)===id).pop();
   if(p)return{estado:"trabalhando",tarefa:"Pedido #"+p.id,passo:"Fazendo o pedido #"+p.id};
-  if(id==="chefe"){const n=pedidosCache.filter(p=>p.status==="novo").length;if(n)return{estado:"esperando",tarefa:"Caixa de pedidos",passo:n+" pedido(s) na fila"}}
+  if(id==="chefe"){const n=pedidosCache.filter(p=>p.status==="novo").length;if(n)return{estado:"trabalhando",tarefa:"Caixa de pedidos",passo:n+" pedido(s) recebido(s), vou distribuir"}}
   return null;
 }
 function msgErro(e){const m=String(e&&e.message||e);if(/fetch|network|abort/i.test(m))return"sem conexão com o servidor agora";if(/^\d{3}/.test(m))return"o servidor deu erro ("+m.slice(0,3)+")";return m}
