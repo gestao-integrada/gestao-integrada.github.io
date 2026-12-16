@@ -29,6 +29,7 @@ create table if not exists public.quiosque_rotas (
   ordem       int not null default 0,
   ativo       boolean not null default true
 );
+alter table public.quiosque_rotas add column if not exists box text;   -- baia do terminal (ex.: 12)
 
 create table if not exists public.quiosque_cfg (
   id              int primary key default 1 check (id = 1),
@@ -71,7 +72,7 @@ returns json language sql stable security definer set search_path = public as $$
       where a.ativo and a.inicio <= now() and (a.fim is null or a.fim > now())
         and (a.alvo is null or cardinality(a.alvo) = 0 or ltrim(coalesce(p_onibus, ''), '0') = any (
              select ltrim(x, '0') from unnest(a.alvo) x))),
-    'rotas', (select coalesce(json_agg(json_build_object('sigla', r.sigla, 'nome', r.nome_antigo, 'grupo', r.grupo)
+    'rotas', (select coalesce(json_agg(json_build_object('sigla', r.sigla, 'nome', r.nome_antigo, 'grupo', r.grupo, 'box', r.box)
         order by r.ordem, r.sigla), '[]') from quiosque_rotas r where r.ativo),
     'nome_antigo', (select nome_antigo_ate is null or current_date <= nome_antigo_ate from quiosque_cfg where id = 1),
     'titulo_rotas', (select titulo_rotas from quiosque_cfg where id = 1));
@@ -163,11 +164,11 @@ begin
       raise exception 'Toda rota precisa de sigla e nome antigo.';
     end if;
     delete from quiosque_rotas where sigla not in (select upper(trim(r->>'sigla')) from jsonb_array_elements(p_rotas) r);
-    insert into quiosque_rotas (sigla, nome_antigo, grupo, ordem, ativo)
-    select upper(trim(r->>'sigla')), trim(r->>'nome_antigo'), nullif(trim(r->>'grupo'), ''),
+    insert into quiosque_rotas (sigla, nome_antigo, grupo, box, ordem, ativo)
+    select upper(trim(r->>'sigla')), trim(r->>'nome_antigo'), nullif(trim(r->>'grupo'), ''), nullif(trim(r->>'box'), ''),
            coalesce((r->>'ordem')::int, 0), coalesce((r->>'ativo')::boolean, true)
     from jsonb_array_elements(p_rotas) r
-    on conflict (sigla) do update set nome_antigo = excluded.nome_antigo, grupo = excluded.grupo,
+    on conflict (sigla) do update set nome_antigo = excluded.nome_antigo, grupo = excluded.grupo, box = excluded.box,
                                       ordem = excluded.ordem, ativo = excluded.ativo;
   end if;
   if p_cfg is not null then
@@ -230,3 +231,7 @@ select 'Rotas com nome novo: use a sigla R',
        'As rotas agora têm sigla (ex.: R12). No app de apontamento aparece "R12 - (nome antigo)" até o fim de janeiro. Depois fica só a sigla. Confira sua rota na lista abaixo e decore a sigla.',
        true, timestamptz '2027-02-01 00:00-03', 'para ficar só a sigla', true, true, 'Central'
 where not exists (select 1 from public.quiosque_avisos where titulo = 'Rotas com nome novo: use a sigla R');
+
+-- baias (BOX) do Excel de rotas; R20 'A definir' e R38–R41 (Gemin, 'X') ficam sem box
+update public.quiosque_rotas r set box = v.b from (values ('R01','1'),('R02','2'),('R03','3'),('R04','4'),('R05','5'),('R06','6'),('R07','7'),('R08','8'),('R09','9'),('R10','10'),('R11','11'),('R12','12'),('R13','13'),('R14','14'),('R15','1'),('R16','2'),('R17','3'),('R18','4'),('R19','5'),('R21','5'),('R22','6'),('R23','8'),('R24','9'),('R25','12'),('R26','10'),('R27','2'),('R28','11'),('R29','6'),('R30','7'),('R31','5'),('R32','12'),('R33','4'),('R34','2'),('R35','6'),('R36','5'),('R37','3')) v(s, b)
+where r.sigla = v.s and r.box is null;
