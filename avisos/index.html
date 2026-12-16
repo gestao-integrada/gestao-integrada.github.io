@@ -81,7 +81,7 @@ td input{border:1px solid var(--line);border-radius:6px;padding:3px 6px;width:10
     <div id="tRotas" class="hidden">
       <div class="box">
         <h2>Lista de rotas que passa no celular</h2>
-        <p class="nota">Aparece embaixo dos avisos que têm "Mostrar lista de rotas" marcado. A sigla fica grande e o nome antigo pequeno ao lado. A lista rola sozinha, e o motorista pode rolar com o dedo.</p>
+        <p class="nota">Aparece embaixo dos avisos que têm "Mostrar lista de rotas" marcado. Sigla grande, depois a baia (box) do terminal e o nome antigo. A lista rola sozinha; quando o motorista toca, ela para e só volta a rolar quando a tela inicial é aberta de novo.</p>
         <form class="f" id="fCfg" onsubmit="return false">
           <label>Título da lista</label><input type="text" id="cTitulo">
           <label>Mostrar nome antigo até</label><div><input type="date" id="cAte" style="border:1px solid var(--line);border-radius:8px;padding:5px 8px"> <span class="nota">Vazio = sempre mostra. Depois dessa data a lista mostra só a sigla.</span></div>
@@ -89,7 +89,7 @@ td input{border:1px solid var(--line);border-radius:6px;padding:3px 6px;width:10
       </div>
       <div class="box">
         <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><button class="btn" id="bAddRota">+ Rota</button><button class="btn p" id="bSalvarRotas">Salvar lista</button><span id="rMsg" class="msg" style="margin:0"></span></div>
-        <table><thead><tr><th style="width:80px">Sigla</th><th>Nome antigo</th><th>Grupo / terminal</th><th style="width:70px">Ordem</th><th style="width:60px">Ativa</th><th style="width:40px"></th></tr></thead><tbody id="rBody"></tbody></table>
+        <table><thead><tr><th style="width:80px">Sigla</th><th>Nome antigo</th><th>Grupo / terminal</th><th style="width:70px">Box</th><th style="width:70px">Ordem</th><th style="width:60px">Ativa</th><th style="width:40px"></th></tr></thead><tbody id="rBody"></tbody></table>
       </div>
     </div>
   </main>
@@ -195,7 +195,7 @@ function editar(id){
     $("aPrev").innerHTML=`<div class="c ${imp?"imp":""}"><h4>${imp?"⚠ IMPORTANTE · ":""}${esc($("aTit").value||"Título")}</h4>${$("aTxt").value?`<p>${esc($("aTxt").value)}</p>`:""}
       ${dias!=null&&dias>=0?`<div class="ct">${dias===0?"É hoje":"Faltam "+dias+(dias===1?" dia":" dias")} ${esc($("aCtTxt").value)}</div>`:""}
       ${/^https:\/\//.test(img)?`<img src="${esc(img)}" alt="">`:""}${$("aCi").checked?'<div class="bt">CIENTE</div>':""}</div>
-      ${$("aRot").checked?`<div style="color:#aabed2;font-size:12px;margin-top:8px">${esc(D.cfg.titulo_rotas)} · role para conferir</div>${D.rotas.filter(r=>r.ativo).slice(0,3).map(r=>`<div style="display:flex;align-items:center;gap:8px"><b style="color:#ffd60a;font-size:24px;min-width:64px">${esc(r.sigla)}</b><span style="font-size:12px;color:#c8d4e1">${esc(r.nome_antigo)}</span></div>`).join("")}<div style="color:#64748b;font-size:12px">…</div>`:""}`};
+      ${$("aRot").checked?`<div style="color:#aabed2;font-size:12px;margin-top:8px">${esc(D.cfg.titulo_rotas)} · role para conferir</div>${D.rotas.filter(r=>r.ativo).slice(0,3).map(r=>`<div style="display:flex;align-items:center;gap:8px"><b style="color:#ffd60a;font-size:24px;min-width:64px">${esc(r.sigla)}</b>${r.box?`<span style="background:#1e3a5f;color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;white-space:nowrap">BOX ${esc(r.box)}</span>`:""}<span style="font-size:12px;color:#c8d4e1">${esc(r.nome_antigo)}</span></div>`).join("")}<div style="color:#64748b;font-size:12px">…</div>`:""}`};
   $("fAv").oninput=prev;prev();
   $("aTodos").onchange=e=>{$("aOnib").style.display=e.target.checked?"none":""};
   $("aCancelar").onclick=()=>$("edit").classList.add("hidden");
@@ -217,8 +217,8 @@ function renderRotas(){
   $("cTitulo").value=D.cfg.titulo_rotas||"";$("cAte").value=D.cfg.nome_antigo_ate||"";
   $("rBody").innerHTML=D.rotas.map(linhaRota).join("");
 }
-const linhaRota=r=>`<tr><td><input value="${esc(r.sigla)}" data-k="sigla"></td><td><input value="${esc(r.nome_antigo)}" data-k="nome_antigo"></td><td><input value="${esc(r.grupo||"")}" data-k="grupo"></td><td><input type="number" value="${r.ordem??0}" data-k="ordem"></td><td><input type="checkbox" ${r.ativo!==false?"checked":""} data-k="ativo" style="width:auto"></td><td><button class="btn sm r" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
-$("bAddRota").onclick=()=>{const n=$("rBody").rows.length+1;$("rBody").insertAdjacentHTML("beforeend",linhaRota({sigla:"R"+String(n).padStart(2,"0"),nome_antigo:"",grupo:"",ordem:n,ativo:true}))};
+const linhaRota=r=>`<tr><td><input value="${esc(r.sigla)}" data-k="sigla"></td><td><input value="${esc(r.nome_antigo)}" data-k="nome_antigo"></td><td><input value="${esc(r.grupo||"")}" data-k="grupo"></td><td><input value="${esc(r.box||"")}" data-k="box"></td><td><input type="number" value="${r.ordem??0}" data-k="ordem"></td><td><input type="checkbox" ${r.ativo!==false?"checked":""} data-k="ativo" style="width:auto"></td><td><button class="btn sm r" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
+$("bAddRota").onclick=()=>{const n=$("rBody").rows.length+1;$("rBody").insertAdjacentHTML("beforeend",linhaRota({sigla:"R"+String(n).padStart(2,"0"),nome_antigo:"",grupo:"",box:"",ordem:n,ativo:true}))};
 $("bSalvarRotas").onclick=async()=>{
   const rotas=[...$("rBody").rows].map(tr=>{const o={};tr.querySelectorAll("[data-k]").forEach(i=>o[i.dataset.k]=i.type==="checkbox"?i.checked:i.type==="number"?+i.value:i.value.trim());return o});
   $("rMsg").textContent="Salvando…";$("rMsg").className="msg";
