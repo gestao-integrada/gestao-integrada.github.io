@@ -59,12 +59,13 @@ spin() {
   "$@" >"$tmp" 2>&1 </dev/null &
   local pid=$! i=0 fr='|/-\' t0=$SECONDS
   while kill -0 $pid 2>/dev/null; do
-    printf "\r   ${Y}%s${N} %s  (%ss)   " "${fr:i++%4:1}" "$label" $((SECONDS-t0))
+    local line="${fr:i++%4:1} $label ($((SECONDS-t0))s)"
+    printf "\r\033[2K   ${Y}%s${N}" "${line:0:$(( ${COLUMNS:-$(tput cols 2>/dev/null || echo 40)} - 4 ))}"
     sleep 0.2
   done
   wait $pid; local rc=$?
   OUT=$(cat "$tmp"); rm -f "$tmp"
-  printf "\r%-70s\r" " "
+  printf "\r\033[2K"
   return $rc
 }
 ok()   { echo -e "   ${G}[OK]${N} $*"; }
@@ -78,11 +79,12 @@ setup() {
   model=$(sh_ "$s" 'getprop ro.product.model'); andv=$(sh_ "$s" 'getprop ro.build.version.release'); sdk=$(sh_ "$s" 'getprop ro.build.version.sdk')
   echo -e "\n${C}===== $model Android $andv =====${N}"
   echo -e "${C}1/4 Instalando Monitor e apps${N}"
+  echo "   (se o celular do onibus mostrar um aviso, responda la)"
   if spin "instalando Monitor" timeout 180 adb -s "$s" install -r -g monitor-frota.apk && echo "$OUT" | grep -q Success; then r_inst=OK; ok "Monitor"; else r_inst=ERRO; bad "Monitor: $(echo $OUT | tail -c 150)"; fi
   r_apps=""
   while IFS=$'\t' read -r pkg vc name url opt; do
     if [ "$opt" = "true" ] && [ -n "$(sh_ "$s" "pm path $pkg")" ]; then r_apps+="$name ja tinha; "; ok "$name (ja instalado, mantido)"; continue; fi
-    spin "instalando $name (se o celular do onibus mostrar aviso, responda la)" timeout 180 adb -s "$s" install -r -g "apps/$pkg-$vc.apk"
+    spin "instalando $name" timeout 180 adb -s "$s" install -r -g "apps/$pkg-$vc.apk"
     if echo "$OUT" | grep -q Success; then r_apps+="$name OK; "; ok "$name"
     elif echo "$OUT" | grep -q UPDATE_INCOMPATIBLE; then r_apps+="$name ja tinha; "; warn "$name: ja existe com outra assinatura (Play Store/TFleet), mantido"
     else r_apps+="$name ERRO; "; bad "$name: $(echo $OUT | tail -c 150)"; fi
