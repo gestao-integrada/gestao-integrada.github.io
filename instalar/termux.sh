@@ -52,23 +52,42 @@ connect_all() {
   done
 }
 
+# roda um comando em segundo plano mostrando "carregando" girando; saida fica em $OUT
+spin() {
+  local label=$1; shift
+  local tmp; tmp=$(mktemp)
+  "$@" >"$tmp" 2>&1 </dev/null &
+  local pid=$! i=0 fr='|/-\' t0=$SECONDS
+  while kill -0 $pid 2>/dev/null; do
+    printf "\r   ${Y}%s${N} %s  (%ss)   " "${fr:i++%4:1}" "$label" $((SECONDS-t0))
+    sleep 0.2
+  done
+  wait $pid; local rc=$?
+  OUT=$(cat "$tmp"); rm -f "$tmp"
+  printf "\r%-70s\r" " "
+  return $rc
+}
+ok()   { echo -e "   ${G}[OK]${N} $*"; }
+warn() { echo -e "   ${Y}[!]${N} $*"; }
+bad()  { echo -e "   ${R}[X]${N} $*"; }
+
 is_owner() { sh_ "$1" 'dumpsys device_policy' | grep -A5 'Device Owner' | grep -q "$PKG"; }
 
 setup() {
   s=$1
   model=$(sh_ "$s" 'getprop ro.product.model'); andv=$(sh_ "$s" 'getprop ro.build.version.release'); sdk=$(sh_ "$s" 'getprop ro.build.version.sdk')
   echo -e "\n${C}===== $model Android $andv =====${N}"
-  echo "1/4 Instalando Monitor..."
-  r_inst=$(timeout 180 adb -s "$s" install -r -g monitor-frota.apk </dev/null 2>&1 | grep -q Success && echo OK || echo ERRO)
+  echo -e "${C}1/4 Instalando Monitor e apps${N}"
+  if spin "instalando Monitor" timeout 180 adb -s "$s" install -r -g monitor-frota.apk && echo "$OUT" | grep -q Success; then r_inst=OK; ok "Monitor"; else r_inst=ERRO; bad "Monitor: $(echo $OUT | tail -c 150)"; fi
   r_apps=""
   while IFS=$'\t' read -r pkg vc name url opt; do
-    if [ "$opt" = "true" ] && [ -n "$(sh_ "$s" "pm path $pkg")" ]; then r_apps+="$name ja tinha (opcional); "; continue; fi
-    echo "   + $name"
-    echo "     (se o celular do onibus mostrar um aviso na tela, responda la)"
-    out=$(timeout 180 adb -s "$s" install -r -g "apps/$pkg-$vc.apk" </dev/null 2>&1)
-    if echo "$out" | grep -q Success; then r_apps+="$name OK; "; else r_apps+="$name ERRO; "; echo -e "${R}     falhou/demorou: $(echo $out | tail -c 150)${N}"; fi
+    if [ "$opt" = "true" ] && [ -n "$(sh_ "$s" "pm path $pkg")" ]; then r_apps+="$name ja tinha; "; ok "$name (ja instalado, mantido)"; continue; fi
+    spin "instalando $name (se o celular do onibus mostrar aviso, responda la)" timeout 180 adb -s "$s" install -r -g "apps/$pkg-$vc.apk"
+    if echo "$OUT" | grep -q Success; then r_apps+="$name OK; "; ok "$name"
+    elif echo "$OUT" | grep -q UPDATE_INCOMPATIBLE; then r_apps+="$name ja tinha; "; warn "$name: ja existe com outra assinatura (Play Store/TFleet), mantido"
+    else r_apps+="$name ERRO; "; bad "$name: $(echo $OUT | tail -c 150)"; fi
   done < apps.tsv
-  echo "2/4 Permissoes..."
+  echo -e "${C}2/4 Permissoes${N}"
   perms="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION"
   [ "$sdk" -ge 29 ] && perms+=" ACCESS_BACKGROUND_LOCATION"
   [ "$sdk" -ge 31 ] && perms+=" BLUETOOTH_CONNECT"
@@ -76,8 +95,8 @@ setup() {
   fail=""; for p in $perms; do [ -n "$(sh_ "$s" "pm grant $PKG android.permission.$p")" ] && fail+="$p "; done
   for op in REQUEST_INSTALL_PACKAGES GET_USAGE_STATS RUN_ANY_IN_BACKGROUND RUN_IN_BACKGROUND; do sh_ "$s" "appops set $PKG $op allow" >/dev/null; done
   sh_ "$s" "dumpsys deviceidle whitelist +$PKG" >/dev/null
-  r_perm=${fail:-OK}
-  echo "3/4 Contas..."
+  r_perm=${fail:-OK}; [ -z "$fail" ] && ok "permissoes" || warn "permissoes que falharam: $fail"
+  echo -e "${C}3/4 Contas${N}"
   r_acc="-"
   if ! is_owner "$s"; then
     for t in 1 2 3; do
@@ -91,14 +110,24 @@ setup() {
     done
     r_acc=${acc:+ainda tem conta}; r_acc=${r_acc:-nenhuma}
   fi
-  echo "4/4 Device Owner..."
+  echo -e "${C}4/4 Vinculando (Device Owner)${N}"
   if is_owner "$s"; then r_do="OK"; else
-    o=$(sh_ "$s" "dpm set-device-owner $ADMIN")
+    spin "vinculando" adb -s "$s" shell "dpm set-device-owner $ADMIN"; o=$(echo "$OUT" | tr -d '\r')
     if echo "$o" | grep -q Success; then r_do="OK"; else sh_ "$s" "dpm set-active-admin $ADMIN" >/dev/null; r_do="NAO: $(echo $o | head -c 120)"; fi
   fi
-  ver=$(sh_ "$s" "dumpsys package $PKG" | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2)
+  ver=$(sh_ "$s" "dumpsys package $PKG" | grep -oE 'versionName=[^ ]+' | head -1 | cut -d= -f2)
   sh_ "$s" "monkey -p $PKG -c android.intent.category.LAUNCHER 1" >/dev/null
-  echo -e "${C}--- RESUMO $model ---${N}\nMonitor: $r_inst ($ver)\nApps: $r_apps\nPermissoes: $r_perm\nContas: $r_acc\nDevice Owner: $r_do"
+  [ "$r_do" = OK ] && ok "vinculado como Device Owner" || bad "Device Owner: $r_do"
+  echo -e "\n${C}--- RESUMO $model ---${N}\nMonitor: $r_inst ($ver)\nApps: $r_apps\nPermissoes: $r_perm\nContas: $r_acc\nDevice Owner: $r_do"
+  if [ "$r_inst" = OK ] && [ "$r_do" = OK ]; then
+    echo -e "\n${G}  ==============================================${N}"
+    echo -e "${G}   ✔  PRONTO! Monitor $ver instalado e vinculado${N}"
+    echo -e "${G}  ==============================================${N}"
+  else
+    echo -e "\n${R}  ==============================================${N}"
+    echo -e "${R}   ✖  Faltou algo: veja as linhas [X] acima${N}"
+    echo -e "${R}  ==============================================${N}"
+  fi
 }
 
 while true; do
@@ -108,7 +137,7 @@ while true; do
   [ ${#DEVS[@]} -eq 0 ] && echo "  (nenhum ainda)"
   for i in "${!DEVS[@]}"; do
     s=${DEVS[$i]}
-    v=$(sh_ "$s" "dumpsys package $PKG" | grep -m1 -oE 'versionName=[^ ]+' | cut -d= -f2)
+    v=$(sh_ "$s" "dumpsys package $PKG" | grep -oE 'versionName=[^ ]+' | head -1 | cut -d= -f2)
     o=""; is_owner "$s" && o=" | Device Owner"
     echo "  [$((i+1))] $(sh_ "$s" 'getprop ro.product.model') Android $(sh_ "$s" 'getprop ro.build.version.release')  ${s%%:*}  (${v:+Monitor $v}${v:-sem Monitor}$o)"
   done
