@@ -1,7 +1,7 @@
 -- Quadro de avisos na tela do quiosque (app Monitor) + lista de rotas com a sigla nova.
 -- Idempotente: pode rodar de novo. Painel: gestao-integrada.github.io/avisos/
 -- App lê por quiosque_quadro (anon) e grava o "Ciente" por quiosque_ciente (anon).
--- Painel usa a senha da Central (mesma sessão do BI/Central), painel 'avisos' na Gestão de acessos.
+-- Painel: aba "Avisos do quiosque" dentro de Eventos (gestao-integrada.github.io/eventos/), mesma senha/permissão de Eventos.
 
 create table if not exists public.quiosque_avisos (
   id            bigserial primary key,
@@ -53,9 +53,10 @@ alter table public.quiosque_ciente enable row level security;
 revoke all on public.quiosque_avisos, public.quiosque_rotas, public.quiosque_cfg, public.quiosque_ciente from anon, authenticated;
 revoke all on sequence public.quiosque_avisos_id_seq from anon, authenticated;
 
--- painel na Gestão de acessos (filho do Monitor Frota)
-select public.central_painel_registrar('avisos', 'Avisos do quiosque', 'Avisos e lista de rotas na tela dos celulares dos ônibus');
-update public.central_paineis set pai = 'monitor' where id = 'avisos' and pai is distinct from 'monitor';
+-- estilo do aviso (modelo pronto + ajustes): {modelo, fundo, borda, letra, destaque, tamanho P|M|G, animacao, posicao abaixo|acima, alinhar esquerda|centro}
+alter table public.quiosque_avisos add column if not exists estilo jsonb not null default '{}';
+-- o painel fica dentro de Eventos: tira o painel separado da Gestão de acessos (se existir)
+delete from public.central_paineis where id = 'avisos';
 
 -- ---------------------------------------------------------------- app: o que mostrar neste celular
 create or replace function public.quiosque_quadro(p_device text, p_onibus text default null)
@@ -65,7 +66,7 @@ returns json language sql stable security definer set search_path = public as $$
     'avisos', (select coalesce(json_agg(json_build_object(
         'id', a.id, 'titulo', a.titulo, 'texto', a.texto, 'importante', a.importante,
         'imagem_url', a.imagem_url, 'contagem_ate', a.contagem_ate, 'contagem_texto', a.contagem_texto,
-        'pedir_ciente', a.pedir_ciente, 'mostrar_rotas', a.mostrar_rotas,
+        'pedir_ciente', a.pedir_ciente, 'mostrar_rotas', a.mostrar_rotas, 'estilo', a.estilo,
         'ciente', exists (select 1 from quiosque_ciente c where c.aviso_id = a.id and c.device_id = p_device))
         order by a.importante desc, a.inicio desc), '[]')
       from quiosque_avisos a
@@ -93,7 +94,7 @@ grant execute on function public.quiosque_ciente(bigint, text, text) to anon;
 -- ---------------------------------------------------------------- painel
 create or replace function public.quiosque_painel(p_token text)
 returns json language plpgsql security definer set search_path = public as $$
-declare q jsonb := public._bi_exige_painel(p_token, array['avisos', 'monitor']);
+declare q jsonb := public._ev_exige(p_token);
 begin
   return json_build_object(
     'edita', (q->>'edita')::boolean,
@@ -106,7 +107,7 @@ begin
     'avisos', (select coalesce(json_agg(json_build_object(
         'id', a.id, 'titulo', a.titulo, 'texto', a.texto, 'importante', a.importante, 'imagem_url', a.imagem_url,
         'alvo', a.alvo, 'inicio', a.inicio, 'fim', a.fim, 'contagem_ate', a.contagem_ate, 'contagem_texto', a.contagem_texto,
-        'pedir_ciente', a.pedir_ciente, 'mostrar_rotas', a.mostrar_rotas, 'ativo', a.ativo,
+        'pedir_ciente', a.pedir_ciente, 'mostrar_rotas', a.mostrar_rotas, 'ativo', a.ativo, 'estilo', a.estilo,
         'criado_por', a.criado_por, 'criado_em', a.criado_em,
         'cientes', (select coalesce(json_agg(json_build_object('device_id', c.device_id, 'onibus', c.onibus, 'em', c.em) order by c.em), '[]')
                     from quiosque_ciente c where c.aviso_id = a.id))
@@ -116,7 +117,7 @@ grant execute on function public.quiosque_painel(text) to anon;
 
 create or replace function public.quiosque_aviso_salvar(p_token text, p_aviso jsonb)
 returns json language plpgsql security definer set search_path = public as $$
-declare q jsonb := public._bi_exige_painel(p_token, array['avisos', 'monitor'], true);
+declare q jsonb := public._ev_exige(p_token, true);
         v_id bigint := nullif(p_aviso->>'id', '')::bigint; v_alvo text[]; v_img text := nullif(trim(p_aviso->>'imagem_url'), '');
 begin
   if coalesce(trim(p_aviso->>'titulo'), '') = '' then raise exception 'Informe o título do aviso.'; end if;
@@ -124,12 +125,12 @@ begin
   select array_agg(distinct trim(x)) into v_alvo from jsonb_array_elements_text(coalesce(p_aviso->'alvo', '[]')) x where trim(x) <> '';
   if v_id is null then
     insert into quiosque_avisos (titulo, texto, importante, imagem_url, alvo, inicio, fim, contagem_ate, contagem_texto,
-                                 pedir_ciente, mostrar_rotas, ativo, criado_por)
+                                 pedir_ciente, mostrar_rotas, ativo, estilo, criado_por)
     values (left(trim(p_aviso->>'titulo'), 120), nullif(trim(p_aviso->>'texto'), ''), coalesce((p_aviso->>'importante')::boolean, false),
             v_img, v_alvo, coalesce(nullif(p_aviso->>'inicio', '')::timestamptz, now()), nullif(p_aviso->>'fim', '')::timestamptz,
             nullif(p_aviso->>'contagem_ate', '')::timestamptz, nullif(trim(p_aviso->>'contagem_texto'), ''),
             coalesce((p_aviso->>'pedir_ciente')::boolean, true), coalesce((p_aviso->>'mostrar_rotas')::boolean, false),
-            coalesce((p_aviso->>'ativo')::boolean, true), q->>'nome')
+            coalesce((p_aviso->>'ativo')::boolean, true), coalesce(p_aviso->'estilo', '{}'), q->>'nome')
     returning id into v_id;
   else
     update quiosque_avisos set titulo = left(trim(p_aviso->>'titulo'), 120), texto = nullif(trim(p_aviso->>'texto'), ''),
@@ -137,7 +138,7 @@ begin
       inicio = coalesce(nullif(p_aviso->>'inicio', '')::timestamptz, inicio), fim = nullif(p_aviso->>'fim', '')::timestamptz,
       contagem_ate = nullif(p_aviso->>'contagem_ate', '')::timestamptz, contagem_texto = nullif(trim(p_aviso->>'contagem_texto'), ''),
       pedir_ciente = coalesce((p_aviso->>'pedir_ciente')::boolean, true), mostrar_rotas = coalesce((p_aviso->>'mostrar_rotas')::boolean, false),
-      ativo = coalesce((p_aviso->>'ativo')::boolean, true), atualizado_em = now()
+      ativo = coalesce((p_aviso->>'ativo')::boolean, true), estilo = coalesce(p_aviso->'estilo', estilo), atualizado_em = now()
     where id = v_id;
     if not found then raise exception 'Aviso não encontrado.'; end if;
   end if;
@@ -147,7 +148,7 @@ grant execute on function public.quiosque_aviso_salvar(text, jsonb) to anon;
 
 create or replace function public.quiosque_aviso_apagar(p_token text, p_id bigint)
 returns json language plpgsql security definer set search_path = public as $$
-declare q jsonb := public._bi_exige_painel(p_token, array['avisos', 'monitor'], true);
+declare q jsonb := public._ev_exige(p_token, true);
 begin
   delete from quiosque_avisos where id = p_id;
   return json_build_object('ok', true);
@@ -157,7 +158,7 @@ grant execute on function public.quiosque_aviso_apagar(text, bigint) to anon;
 -- p_rotas = lista completa [{sigla,nome_antigo,grupo,ordem,ativo}] (substitui a tabela); p_cfg = {nome_antigo_ate, titulo_rotas}
 create or replace function public.quiosque_rotas_salvar(p_token text, p_rotas jsonb, p_cfg jsonb default null)
 returns json language plpgsql security definer set search_path = public as $$
-declare q jsonb := public._bi_exige_painel(p_token, array['avisos', 'monitor'], true);
+declare q jsonb := public._ev_exige(p_token, true);
 begin
   if p_rotas is not null then
     if exists (select 1 from jsonb_array_elements(p_rotas) r where coalesce(trim(r->>'sigla'), '') = '' or coalesce(trim(r->>'nome_antigo'), '') = '') then
@@ -235,3 +236,9 @@ where not exists (select 1 from public.quiosque_avisos where titulo = 'Rotas com
 -- baias (BOX) do Excel de rotas; R20 'A definir' e R38–R41 (Gemin, 'X') ficam sem box
 update public.quiosque_rotas r set box = v.b from (values ('R01','1'),('R02','2'),('R03','3'),('R04','4'),('R05','5'),('R06','6'),('R07','7'),('R08','8'),('R09','9'),('R10','10'),('R11','11'),('R12','12'),('R13','13'),('R14','14'),('R15','1'),('R16','2'),('R17','3'),('R18','4'),('R19','5'),('R21','5'),('R22','6'),('R23','8'),('R24','9'),('R25','12'),('R26','10'),('R27','2'),('R28','11'),('R29','6'),('R30','7'),('R31','5'),('R32','12'),('R33','4'),('R34','2'),('R35','6'),('R36','5'),('R37','3')) v(s, b)
 where r.sigla = v.s and r.box is null;
+
+-- grupos por turno (pedido 16/12): ADM R01–R20, TURNO R33–R41, CONTRATADAS R21–R32 (aprendiz, Superus, CTs). Só mexe na carga antiga por terminal.
+update public.quiosque_rotas set
+  grupo = case when sigla between 'R01' and 'R20' then 'ADM' when sigla between 'R33' and 'R41' then 'TURNO' else 'CONTRATADAS' end,
+  ordem = case when sigla between 'R01' and 'R20' then 100 when sigla between 'R33' and 'R41' then 200 else 300 end + substr(sigla, 2)::int
+where grupo like 'Terminal%';
