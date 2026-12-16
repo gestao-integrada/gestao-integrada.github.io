@@ -151,6 +151,7 @@ svg text{font:11px system-ui,sans-serif;fill:var(--mut)}
     <button class="tab" data-t="pessoas">Destinatários</button>
     <button class="tab" data-t="tipos">Tipos de evento</button>
     <button class="tab" data-t="envios">Envios</button>
+    <button class="tab" data-t="avisos">Avisos do quiosque</button>
   </nav>
   <div id="aviso" class="faixa warn hidden"></div>
   <div id="painel"></div>
@@ -209,7 +210,7 @@ async function entrar(tk){
   TOKEN=tk;$("vLogin").classList.add("hidden");$("vApp").classList.remove("hidden");
   if(window.tfVoltarCentral)tfVoltarCentral(true);
   document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{ABA=b.dataset.t;ls.set(K_TAB,ABA);desenhar()});
-  ABA=ls.get(K_TAB)||"eventos";
+  ABA=location.hash==="#avisos"?"avisos":(ls.get(K_TAB)||"eventos");
   await carregar();
 }
 async function carregar(){
@@ -227,7 +228,7 @@ async function carregar(){
 }
 function desenhar(){
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on",b.dataset.t===ABA));
-  ({eventos:telaEventos,inscricoes:telaInscricoes,pessoas:telaPessoas,tipos:telaTipos,envios:telaEnvios}[ABA]||telaEventos)();
+  ({eventos:telaEventos,inscricoes:telaInscricoes,pessoas:telaPessoas,tipos:telaTipos,envios:telaEnvios,avisos:window.telaAvisosQuiosque}[ABA]||telaEventos)();
 }
 const nomeTipo=c=>{const t=D.tipos.find(x=>x.codigo===c);return t?t.nome:c};
 
@@ -443,6 +444,7 @@ async function telaEnvios(){
 
 iniciar();
 </script>
+<script src="avisos.js"></script>
 <script src="../central-voltar.js" data-manual></script>
 </body>
 </html>
