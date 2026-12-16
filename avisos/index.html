@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avisos do quiosque · Gestão Integrada</title>
+<meta name="theme-color" content="#16324f">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e4e8f0;--brand:#2563eb;--ok:#16a34a;--atn:#ea580c;--ruim:#dc2626;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.hidden{display:none!important}
+.btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-weight:600;font-size:13px}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}.btn.r{color:var(--ruim)}.btn.sm{padding:3px 8px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:default}
+#vLogin{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}
+#vLogin form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;width:100%;max-width:340px}
+#vLogin h1{font-size:19px;margin:0 0 4px}#vLogin p{color:var(--mut);margin:0 0 14px;font-size:13px}
+#vLogin input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:10px}
+.msg{font-size:13px;color:var(--mut);margin-top:8px}.msg.err{color:var(--ruim)}
+header{display:flex;gap:8px;align-items:center;padding:10px 16px;background:#16324f;color:#fff;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;margin-right:auto}header .btn{color:var(--ink)}
+.tabs{display:flex;gap:4px}.tabs button{background:transparent;border:0;color:#cbd5e1;padding:6px 10px;border-radius:8px;font-weight:600}
+.tabs button.on{background:#fff;color:#16324f}
+main{max-width:1150px;margin:0 auto;padding:14px 16px 40px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.box h2{font-size:15px;margin:0 0 8px}
+.av{border-left:5px solid var(--brand)}.av.imp{border-left-color:var(--ruim)}.av.off{opacity:.6}
+.av .top{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}.av .top h3{margin:0;font-size:15px;flex:1}
+.tag{display:inline-block;border-radius:999px;padding:0 8px;font-size:11px;font-weight:700;color:#fff;background:var(--mut);margin-right:4px}
+.nota{font-size:12.5px;color:var(--mut)}
+.bar{height:10px;background:#e5e7eb;border-radius:99px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.chip.ok{background:#dcfce7;border-color:#86efac}.chip.no{background:#fee2e2;border-color:#fca5a5}
+form.f{display:grid;grid-template-columns:170px 1fr;gap:8px 10px;align-items:center}
+form.f label{color:var(--mut);font-size:13px}
+form.f input[type=text],form.f input[type=datetime-local],form.f textarea,form.f select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:100%}
+form.f textarea{min-height:80px}
+.onib{display:flex;flex-wrap:wrap;gap:4px;max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px}
+.onib label{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--ink)!important}
+.prev{background:#102030;color:#fff;border-radius:14px;padding:12px;width:320px;font-family:Roboto,system-ui,sans-serif}
+.prev .c{background:#1c344c;border-radius:12px;padding:10px 12px}.prev .c.imp{background:#5a1418;border:2px solid #ef4444}
+.prev h4{margin:0;font-size:15px}.prev p{margin:4px 0 0;font-size:13px;color:#e6ebf0;white-space:pre-wrap}
+.prev .ct{color:#ffd60a;font-weight:700;margin-top:6px}.prev .bt{background:#16a34a;border-radius:8px;text-align:center;font-weight:700;padding:9px;margin-top:8px}
+.prev img{max-width:100%;max-height:150px;display:block;margin:6px auto 0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+th{font-size:11.5px;color:var(--mut);text-transform:uppercase;background:#f8fafc}
+td input{border:1px solid var(--line);border-radius:6px;padding:3px 6px;width:100%}
+.lado{display:flex;gap:16px;flex-wrap:wrap}.lado>*:first-child{flex:1;min-width:300px}
+@media (max-width:640px){form.f{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="vLogin" class="hidden">
+  <form id="fLogin">
+    <h1>Avisos do quiosque</h1>
+    <p>Entre com a mesma senha da Central / BI.</p>
+    <input id="lSenha" type="password" placeholder="Senha" autocomplete="current-password" required>
+    <button class="btn p" style="width:100%">Entrar</button>
+    <div id="lMsg" class="msg"></div>
+  </form>
+</div>
+<div id="vApp" class="hidden">
+  <header>
+    <h1>Avisos na tela dos celulares dos ônibus</h1>
+    <div class="tabs"><button data-t="avisos" class="on">Avisos</button><button data-t="rotas">Lista de rotas</button></div>
+    <button class="btn sm" id="bAtualizar">Atualizar</button>
+    <button class="btn sm" id="bSair">Sair</button>
+  </header>
+  <main>
+    <div id="tAvisos">
+      <div class="box" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="nota" style="flex:1">O celular busca os avisos ao abrir a tela inicial e a cada 5 minutos. Aparecem no máximo 2 avisos ao mesmo tempo (os importantes primeiro).</span>
+        <button class="btn p" id="bNovo">+ Novo aviso</button>
+      </div>
+      <div id="edit" class="box hidden"></div>
+      <div id="lista"></div>
+    </div>
+    <div id="tRotas" class="hidden">
+      <div class="box">
+        <h2>Lista de rotas que passa no celular</h2>
+        <p class="nota">Aparece embaixo dos avisos que têm "Mostrar lista de rotas" marcado. A sigla fica grande e o nome antigo pequeno ao lado. A lista rola sozinha, e o motorista pode rolar com o dedo.</p>
+        <form class="f" id="fCfg" onsubmit="return false">
+          <label>Título da lista</label><input type="text" id="cTitulo">
+          <label>Mostrar nome antigo até</label><div><input type="date" id="cAte" style="border:1px solid var(--line);border-radius:8px;padding:5px 8px"> <span class="nota">Vazio = sempre mostra. Depois dessa data a lista mostra só a sigla.</span></div>
+        </form>
+      </div>
+      <div class="box">
+        <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><button class="btn" id="bAddRota">+ Rota</button><button class="btn p" id="bSalvarRotas">Salvar lista</button><span id="rMsg" class="msg" style="margin:0"></span></div>
+        <table><thead><tr><th style="width:80px">Sigla</th><th>Nome antigo</th><th>Grupo / terminal</th><th style="width:70px">Ordem</th><th style="width:60px">Ativa</th><th style="width:40px"></th></tr></thead><tbody id="rBody"></tbody></table>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+const SB_URL="https://orhuxmsrdnugpogvtnbg.supabase.co";
+const SB_KEY="sb_publishable_Hu4Ns0jDTesWzDmVseAl_Q_ubCJa5wL";
+const K_SESS="tf_bi", K_CENTRAL="tf_sessao", K_SOL="tf_solicitacoes";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const dh=s=>s?new Date(s).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Belem"}):"—";
+// datetime-local <-> ISO no fuso de Belém (UTC-3, sem horário de verão)
+const toLocal=s=>{if(!s)return"";const d=new Date(new Date(s).getTime()-3*3600e3);return d.toISOString().slice(0,16)};
+const fromLocal=v=>v?v+":00-03:00":"";
+let TOKEN=null,D=null,EDITA=false;
+
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const m=(j&&(j.message||j.hint))||t||("Erro "+r.status);if(/sessao/.test(m)){ls.del(K_SESS);mostrarLogin();throw new Error("Sessão expirada, entre de novo.")}throw new Error(m)}
+  return j;
+}
+async function iniciar(){
+  const cand=[ls.get(K_SESS),ls.get(K_CENTRAL),ls.get(K_SOL)].filter(s=>s&&s.token);
+  for(const s of cand){try{const q=await rpc("bi_sessao",{p_token:s.token});if(q&&!q.erro){entrar(s.token);return}}catch(e){}}
+  mostrarLogin();
+}
+function mostrarLogin(){$("vApp").classList.add("hidden");$("vLogin").classList.remove("hidden");$("lSenha").focus()}
+$("fLogin").onsubmit=async e=>{e.preventDefault();$("lMsg").textContent="Entrando…";$("lMsg").className="msg";
+  try{const r=await rpc("bi_entrar",{p_senha:$("lSenha").value});
+    if(r.erro){$("lMsg").textContent=r.erro;$("lMsg").className="msg err";return}
+    ls.set(K_SESS,{token:r.token,nome:r.nome});entrar(r.token);
+  }catch(err){$("lMsg").textContent="Erro: "+err.message;$("lMsg").className="msg err"}};
+$("bSair").onclick=async()=>{try{await rpc("bi_sair",{p_token:TOKEN})}catch(e){}ls.del(K_SESS);location.reload()};
+$("bAtualizar").onclick=()=>carregar();
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  $("tAvisos").classList.toggle("hidden",b.dataset.t!=="avisos");$("tRotas").classList.toggle("hidden",b.dataset.t!=="rotas");});
+function entrar(tk){TOKEN=tk;$("vLogin").classList.add("hidden");$("vApp").classList.remove("hidden");carregar()}
+
+async function carregar(){
+  try{D=await rpc("quiosque_painel",{p_token:TOKEN})}catch(e){$("lista").innerHTML=`<div class="box msg err">${esc(e.message)}</div>`;return}
+  EDITA=!!D.edita;$("bNovo").classList.toggle("hidden",!EDITA);$("bSalvarRotas").disabled=!EDITA;$("bAddRota").disabled=!EDITA;
+  renderLista();renderRotas();
+}
+// ônibus que contam no relatório de ciente: alvo do aviso, ou todos que mandaram dado nos últimos 7 dias
+function onibusDoAviso(a){
+  const recentes=D.onibus.filter(o=>o.visto&&Date.now()-new Date(o.visto)<7*864e5);
+  if(a.alvo&&a.alvo.length){const set=new Set(a.alvo.map(x=>x.replace(/^0+/,"")));return recentes.concat(D.onibus.filter(o=>!recentes.includes(o))).filter(o=>set.has(String(o.onibus||"").replace(/^0+/,"")))}
+  return recentes;
+}
+function noAr(a){const n=Date.now();return a.ativo&&new Date(a.inicio)<=n&&(!a.fim||new Date(a.fim)>n)}
+function renderLista(){
+  if(!D.avisos.length){$("lista").innerHTML=`<div class="box nota">Nenhum aviso ainda.</div>`;return}
+  $("lista").innerHTML=D.avisos.map(a=>{
+    const alvo=onibusDoAviso(a),ids=new Set(a.cientes.map(c=>c.device_id));
+    const ok=alvo.filter(o=>ids.has(o.device_id)),falta=alvo.filter(o=>!ids.has(o.device_id));
+    const pct=alvo.length?Math.round(100*ok.length/alvo.length):0;
+    const st=!a.ativo?"Desligado":noAr(a)?"No ar":new Date(a.inicio)>Date.now()?"Agendado":"Encerrado";
+    return `<div class="box av ${a.importante?"imp":""} ${noAr(a)?"":"off"}">
+      <div class="top"><h3>${esc(a.titulo)}</h3>
+        <span class="tag" style="background:${noAr(a)?"var(--ok)":"var(--mut)"}">${st}</span>
+        ${a.importante?'<span class="tag" style="background:var(--ruim)">Importante</span>':""}
+        ${a.mostrar_rotas?'<span class="tag" style="background:#7c3aed">Com lista de rotas</span>':""}
+        ${EDITA?`<button class="btn sm" onclick="editar(${a.id})">Editar</button>`:""}</div>
+      <div class="nota">Para: ${a.alvo&&a.alvo.length?"ônibus "+a.alvo.map(esc).join(", "):"todos os ônibus"} · de ${dh(a.inicio)} ${a.fim?"até "+dh(a.fim):"sem data de fim"}${a.contagem_ate?" · contagem até "+dh(a.contagem_ate):""} · criado por ${esc(a.criado_por||"—")}</div>
+      ${a.pedir_ciente?`<div style="margin-top:6px"><b>${ok.length} de ${alvo.length}</b> ônibus deram ciente (${pct}%) <button class="btn sm" onclick="csv(${a.id})">Baixar CSV</button>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <details><summary class="nota">Ver quem deu ciente e quem falta</summary>
+        <div class="chips">${ok.map(o=>`<span class="chip ok" title="${esc(dh(a.cientes.find(c=>c.device_id===o.device_id).em))}">✓ ${esc(o.onibus)}</span>`).join("")}${falta.map(o=>`<span class="chip no">${esc(o.onibus)}</span>`).join("")}</div>
+        <div class="nota" style="margin-top:4px">Conta os ônibus que mandaram dado nos últimos 7 dias${a.alvo&&a.alvo.length?" (só os escolhidos)":""}. Passe o mouse no verde para ver a hora.</div></details></div>`:'<div class="nota">Sem botão Ciente.</div>'}
+    </div>`}).join("");
+}
+function csv(id){
+  const a=D.avisos.find(x=>x.id===id),ids=new Map(a.cientes.map(c=>[c.device_id,c]));
+  const linhas=[["onibus","ciente","quando"]].concat(onibusDoAviso(a).map(o=>{const c=ids.get(o.device_id);return[o.onibus,c?"sim":"não",c?dh(c.em):""]}));
+  const blob=new Blob(["﻿"+linhas.map(l=>l.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n")],{type:"text/csv"});
+  const u=document.createElement("a");u.href=URL.createObjectURL(blob);u.download=`ciente-aviso-${id}.csv`;u.click();
+}
+$("bNovo").onclick=()=>editar(null);
+function editar(id){
+  const a=id?D.avisos.find(x=>x.id===id):{titulo:"",texto:"",importante:false,imagem_url:"",alvo:[],inicio:new Date().toISOString(),fim:null,contagem_ate:null,contagem_texto:"",pedir_ciente:true,mostrar_rotas:false,ativo:true};
+  const alvo=new Set((a.alvo||[]).map(String));
+  $("edit").classList.remove("hidden");
+  $("edit").innerHTML=`<h2>${id?"Editar aviso":"Novo aviso"}</h2><div class="lado"><form class="f" id="fAv" onsubmit="return false">
+    <label>Título *</label><input type="text" id="aTit" maxlength="120" value="${esc(a.titulo)}">
+    <label>Texto</label><textarea id="aTxt">${esc(a.texto||"")}</textarea>
+    <label>Imagem ou GIF (link https)</label><input type="text" id="aImg" placeholder="https://… (opcional)" value="${esc(a.imagem_url||"")}">
+    <label>Destaque</label><label style="color:var(--ink)"><input type="checkbox" id="aImp" ${a.importante?"checked":""}> Importante (vermelho, fica no topo)</label>
+    <label>Contagem regressiva até</label><div><input type="datetime-local" id="aCt" value="${toLocal(a.contagem_ate)}"> <input type="text" id="aCtTxt" placeholder="texto depois de 'Faltam N dias'" style="width:260px;margin-top:4px" value="${esc(a.contagem_texto||"")}"></div>
+    <label>Aparece de</label><input type="datetime-local" id="aIni" value="${toLocal(a.inicio)}">
+    <label>Até (vazio = sem fim)</label><input type="datetime-local" id="aFim" value="${toLocal(a.fim)}">
+    <label>Opções</label><div><label style="color:var(--ink)"><input type="checkbox" id="aCi" ${a.pedir_ciente?"checked":""}> Botão "Ciente" (relatório de quem confirmou)</label><br>
+      <label style="color:var(--ink)"><input type="checkbox" id="aRot" ${a.mostrar_rotas?"checked":""}> Mostrar lista de rotas embaixo</label><br>
+      <label style="color:var(--ink)"><input type="checkbox" id="aAt" ${a.ativo?"checked":""}> Ligado</label></div>
+    <label>Para quais ônibus</label><div><label style="color:var(--ink)"><input type="checkbox" id="aTodos" ${alvo.size?"":"checked"}> Todos</label>
+      <div class="onib" id="aOnib" style="${alvo.size?"":"display:none"}">${D.onibus.map(o=>`<label><input type="checkbox" value="${esc(o.onibus)}" ${alvo.has(String(o.onibus))?"checked":""}> ${esc(o.onibus)}</label>`).join("")}</div></div>
+    <span></span><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn p" id="aSalvar">Salvar</button><button class="btn" id="aCancelar">Cancelar</button>${id?`<button class="btn r" id="aApagar" style="margin-left:auto">Apagar aviso</button>`:""}<span id="aMsg" class="msg" style="margin:0"></span></div>
+  </form><div><div class="nota" style="margin-bottom:4px">Prévia no celular</div><div class="prev" id="aPrev"></div></div></div>`;
+  const prev=()=>{const imp=$("aImp").checked,ct=$("aCt").value,dias=ct?Math.ceil((new Date(fromLocal(ct))-Date.now())/864e5):null,img=$("aImg").value.trim();
+    $("aPrev").innerHTML=`<div class="c ${imp?"imp":""}"><h4>${imp?"⚠ IMPORTANTE · ":""}${esc($("aTit").value||"Título")}</h4>${$("aTxt").value?`<p>${esc($("aTxt").value)}</p>`:""}
+      ${dias!=null&&dias>=0?`<div class="ct">${dias===0?"É hoje":"Faltam "+dias+(dias===1?" dia":" dias")} ${esc($("aCtTxt").value)}</div>`:""}
+      ${/^https:\/\//.test(img)?`<img src="${esc(img)}" alt="">`:""}${$("aCi").checked?'<div class="bt">CIENTE</div>':""}</div>
+      ${$("aRot").checked?`<div style="color:#aabed2;font-size:12px;margin-top:8px">${esc(D.cfg.titulo_rotas)} · role para conferir</div>${D.rotas.filter(r=>r.ativo).slice(0,3).map(r=>`<div style="display:flex;align-items:center;gap:8px"><b style="color:#ffd60a;font-size:24px;min-width:64px">${esc(r.sigla)}</b><span style="font-size:12px;color:#c8d4e1">${esc(r.nome_antigo)}</span></div>`).join("")}<div style="color:#64748b;font-size:12px">…</div>`:""}`};
+  $("fAv").oninput=prev;prev();
+  $("aTodos").onchange=e=>{$("aOnib").style.display=e.target.checked?"none":""};
+  $("aCancelar").onclick=()=>$("edit").classList.add("hidden");
+  $("aSalvar").onclick=async()=>{
+    const alvoSel=$("aTodos").checked?[]:[...document.querySelectorAll("#aOnib input:checked")].map(i=>i.value);
+    if(!$("aTodos").checked&&!alvoSel.length){$("aMsg").textContent="Escolha pelo menos um ônibus ou marque Todos.";$("aMsg").className="msg err";return}
+    const body={id:id||"",titulo:$("aTit").value,texto:$("aTxt").value,imagem_url:$("aImg").value,importante:$("aImp").checked,
+      contagem_ate:fromLocal($("aCt").value),contagem_texto:$("aCtTxt").value,inicio:fromLocal($("aIni").value),fim:fromLocal($("aFim").value),
+      pedir_ciente:$("aCi").checked,mostrar_rotas:$("aRot").checked,ativo:$("aAt").checked,alvo:alvoSel};
+    $("aMsg").textContent="Salvando…";$("aMsg").className="msg";
+    try{await rpc("quiosque_aviso_salvar",{p_token:TOKEN,p_aviso:body});$("edit").classList.add("hidden");carregar()}
+    catch(e){$("aMsg").textContent=e.message;$("aMsg").className="msg err"}};
+  if(id)$("aApagar").onclick=async()=>{if(!confirm("Apagar este aviso e o relatório de ciente dele?"))return;
+    try{await rpc("quiosque_aviso_apagar",{p_token:TOKEN,p_id:id});$("edit").classList.add("hidden");carregar()}catch(e){$("aMsg").textContent=e.message;$("aMsg").className="msg err"}};
+  $("edit").scrollIntoView({behavior:"smooth"});
+}
+/* ---------- rotas ---------- */
+function renderRotas(){
+  $("cTitulo").value=D.cfg.titulo_rotas||"";$("cAte").value=D.cfg.nome_antigo_ate||"";
+  $("rBody").innerHTML=D.rotas.map(linhaRota).join("");
+}
+const linhaRota=r=>`<tr><td><input value="${esc(r.sigla)}" data-k="sigla"></td><td><input value="${esc(r.nome_antigo)}" data-k="nome_antigo"></td><td><input value="${esc(r.grupo||"")}" data-k="grupo"></td><td><input type="number" value="${r.ordem??0}" data-k="ordem"></td><td><input type="checkbox" ${r.ativo!==false?"checked":""} data-k="ativo" style="width:auto"></td><td><button class="btn sm r" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
+$("bAddRota").onclick=()=>{const n=$("rBody").rows.length+1;$("rBody").insertAdjacentHTML("beforeend",linhaRota({sigla:"R"+String(n).padStart(2,"0"),nome_antigo:"",grupo:"",ordem:n,ativo:true}))};
+$("bSalvarRotas").onclick=async()=>{
+  const rotas=[...$("rBody").rows].map(tr=>{const o={};tr.querySelectorAll("[data-k]").forEach(i=>o[i.dataset.k]=i.type==="checkbox"?i.checked:i.type==="number"?+i.value:i.value.trim());return o});
+  $("rMsg").textContent="Salvando…";$("rMsg").className="msg";
+  try{await rpc("quiosque_rotas_salvar",{p_token:TOKEN,p_rotas:rotas,p_cfg:{titulo_rotas:$("cTitulo").value,nome_antigo_ate:$("cAte").value}});$("rMsg").textContent="Salvo.";carregar()}
+  catch(e){$("rMsg").textContent=e.message;$("rMsg").className="msg err"}};
+iniciar();
+</script>
+<script src="../central-voltar.js"></script>
+</body>
+</html>
