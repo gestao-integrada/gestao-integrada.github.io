@@ -26,26 +26,56 @@ done < apps.tsv
 sh_() { adb -s "$1" shell "$2" </dev/null 2>&1 | tr -d '\r'; }
 mdns() { adb mdns services 2>/dev/null | grep "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+' | sort -u; }
 
-pair_new() {
-  echo -e "\n${Y}No celular do onibus: Opcoes do desenvolvedor > Depuracao sem fio > Parear dispositivo com codigo de pareamento${N}"
-  read -rp "Digite SO o codigo de 6 numeros: " code
-  [ -z "$code" ] && return
-  for i in $(seq 1 15); do
-    for hp in $(mdns _adb-tls-pairing); do
-      out=$(adb pair "$hp" "$code" 2>&1)
-      if echo "$out" | grep -q Successfully; then echo -e "${G}PAREADO!${N}"; sleep 2; return; fi
-    done
-    sleep 2
+SAVED="$HOME/.monitor_celulares"; touch "$SAVED"   # "IP PORTA" dos celulares ja pareados
+
+# acha a porta de CONEXAO (a do topo da tela) varrendo o IP; tenta adb connect em cada porta aberta
+find_port() {
+  local ip=$1 skip=$2 p
+  command -v nmap >/dev/null || pkg install -y nmap >/dev/null 2>&1
+  for p in $(nmap -Pn -T4 --min-rate 3000 -p 30000-49999 --open "$ip" -oG - 2>/dev/null | grep -oE '[0-9]+/open' | cut -d/ -f1); do
+    [ "$p" = "$skip" ] && continue
+    if adb connect "$ip:$p" 2>&1 | grep -qE 'connected to|already'; then echo "$p"; return 0; fi
   done
-  echo -e "${R}Nao achei sozinho. Digite o IP:porta que aparece na janelinha do codigo:${N}"
-  read -rp "IP:porta: " hp
-  [ -n "$hp" ] && adb pair "$hp" "$code"
-  read -rp "Agora o IP:porta do topo da tela Depuracao sem fio (Enter p/ pular): " cp
-  [ -n "$cp" ] && adb connect "$cp"
+  return 1
+}
+save_dev() { grep -v "^$1 " "$SAVED" > "$SAVED.t"; echo "$1 $2" >> "$SAVED.t"; mv "$SAVED.t" "$SAVED"; }
+
+pair_new() {
+  echo -e "\n${Y}No celular do onibus: Depuracao sem fio > Parear dispositivo com codigo de pareamento${N}"
+  echo "Digite o que aparece na janelinha: IP:porta e o codigo, separados por espaco"
+  echo "  exemplo: 192.168.43.25:37123 482910"
+  read -rp "> " a b
+  local hp="" code=""
+  for x in $a $b; do case "$x" in *:*) hp=$x ;; *) code=$x ;; esac; done
+  [ -z "$code" ] && { echo -e "${R}Faltou o codigo.${N}"; return; }
+  if [ -z "$hp" ]; then   # so o codigo: tenta achar a janelinha sozinho
+    for i in $(seq 1 8); do hp=$(mdns _adb-tls-pairing | head -1); [ -n "$hp" ] && break; sleep 1; done
+    [ -z "$hp" ] && read -rp "Nao achei sozinho. Digite o IP:porta da janelinha: " hp
+  fi
+  if ! adb pair "$hp" "$code" 2>&1 | grep -q Successfully; then echo -e "${R}Nao pareou (codigo ou porta errados, ou a janelinha fechou). Tente de novo.${N}"; return; fi
+  echo -e "${G}PAREADO!${N} Procurando a porta de conexao sozinho (ate ~20 s)..."
+  local ip=${hp%%:*} pp=${hp##*:} cp=""
+  for i in 1 2 3; do cp=$(mdns _adb-tls-connect | grep "^$ip:" | head -1); [ -n "$cp" ] && break; sleep 1; done
+  if [ -n "$cp" ] && adb connect "$cp" | grep -qE 'connected|already'; then cp=${cp##*:}
+  else cp=$(find_port "$ip" "$pp"); fi
+  if [ -z "$cp" ]; then
+    read -rp "Nao achei. Digite SO o numero da porta do topo da tela (ex: 41567): " cp
+    [ -n "$cp" ] && adb connect "$ip:$cp" >/dev/null
+  fi
+  [ -n "$cp" ] && { save_dev "$ip" "$cp"; echo -e "${G}Conectado em $ip:$cp. Da proxima vez ele reconecta sozinho.${N}"; }
 }
 
 connect_all() {
-  for i in 1 2 3; do for hp in $(mdns _adb-tls-connect); do adb connect "$hp" >/dev/null 2>&1; done; sleep 1; done
+  for i in 1 2; do for hp in $(mdns _adb-tls-connect); do adb connect "$hp" >/dev/null 2>&1; done; sleep 1; done
+  # celulares ja pareados antes: tenta a porta guardada; se mudou (reiniciou/desligou depuracao), varre de novo
+  while read -r ip port <&3; do
+    [ -z "$ip" ] && continue
+    adb devices | grep -q "^$ip:.*device$" && continue
+    if adb connect "$ip:$port" 2>&1 | grep -qE 'connected to|already'; then continue; fi
+    ping -c1 -W1 "$ip" >/dev/null 2>&1 || continue
+    echo "  $ip mudou de porta, procurando..."
+    np=$(find_port "$ip" "") && save_dev "$ip" "$np"
+  done 3< "$SAVED"
   DEVS=(); declare -A seen
   for s in $(adb devices | awk 'NR>1 && $2=="device"{print $1}'); do
     sn=$(sh_ "$s" 'getprop ro.serialno'); [ -n "${seen[$sn]}" ] && continue; seen[$sn]=1; DEVS+=("$s")
