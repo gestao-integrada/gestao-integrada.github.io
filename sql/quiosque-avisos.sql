@@ -76,7 +76,10 @@ returns json language sql stable security definer set search_path = public as $$
     'rotas', (select coalesce(json_agg(json_build_object('sigla', r.sigla, 'nome', r.nome_antigo, 'grupo', r.grupo, 'box', r.box)
         order by r.ordem, r.sigla), '[]') from quiosque_rotas r where r.ativo),
     'nome_antigo', (select nome_antigo_ate is null or current_date <= nome_antigo_ate from quiosque_cfg where id = 1),
-    'titulo_rotas', (select titulo_rotas from quiosque_cfg where id = 1));
+    'titulo_rotas', (select titulo_rotas from quiosque_cfg where id = 1),
+    'em_viagem', exists (select 1 from viagens v
+        where coalesce(nullif(ltrim(p_onibus, '0'), ''), '-') = ltrim(normaliza_tag(v.frota), '0')
+          and v.saida_ts > now() - interval '5 hours' and v.chegada_ts is null));
 $$;
 grant execute on function public.quiosque_quadro(text, text) to anon;
 
@@ -242,3 +245,27 @@ update public.quiosque_rotas set
   grupo = case when sigla between 'R01' and 'R20' then 'ADM' when sigla between 'R33' and 'R41' then 'TURNO' else 'CONTRATADAS' end,
   ordem = case when sigla between 'R01' and 'R20' then 100 when sigla between 'R33' and 'R41' then 200 else 300 end + substr(sigla, 2)::int
 where grupo like 'Terminal%';
+
+-- 18/12 (Monitor 0.9.1): quiosque_quadro devolve também 'em_viagem' (viagem aberta no apontamento: saída nas últimas 5 h sem chegada),
+-- usado para manter a tela ligada em rota; quiosque_tela(token, cfg) lê/grava brilho por horário e tela ligada no device_config '*'.
+-- (funções aplicadas no Supabase pelas migrations quiosque_quadro_em_viagem e quiosque_tela_cfg)
+create or replace function public.quiosque_tela(p_token text, p_cfg jsonb default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare q jsonb := public._ev_exige(p_token, p_cfg is not null); c jsonb;
+begin
+  if p_cfg is not null then
+    if jsonb_typeof(p_cfg->'brilho') is distinct from 'array' then raise exception 'Faixas de brilho inválidas.'; end if;
+    update device_config set config = coalesce(config, '{}') || jsonb_build_object(
+        'brilho_on', coalesce((p_cfg->>'brilho_on')::boolean, true),
+        'brilho', p_cfg->'brilho',
+        'tela_ligada_on', coalesce((p_cfg->>'tela_ligada_on')::boolean, true),
+        'tela_ligada_min', greatest(1, least(120, coalesce((p_cfg->>'tela_ligada_min')::int, 10))))
+    where device_id = '*';
+  end if;
+  select config into c from device_config where device_id = '*';
+  return json_build_object('brilho_on', coalesce((c->>'brilho_on')::boolean, true),
+    'brilho', coalesce(c->'brilho', '[{"de":"06:00","ate":"17:00","pct":90},{"de":"17:00","ate":"19:00","pct":60},{"de":"19:00","ate":"06:00","pct":30}]'),
+    'tela_ligada_on', coalesce((c->>'tela_ligada_on')::boolean, true),
+    'tela_ligada_min', coalesce((c->>'tela_ligada_min')::int, 10));
+end $$;
+grant execute on function public.quiosque_tela(text, jsonb) to anon;
