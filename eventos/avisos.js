@@ -32,7 +32,7 @@ if(!document.getElementById("avq-css")){const st=document.createElement("style")
 .avq .chp.ok{background:#dcfce7;border-color:#86efac}.avq .chp.no{background:#fee2e2;border-color:#fca5a5}
 .avq form.f{display:grid;grid-template-columns:160px 1fr;gap:8px 10px;align-items:center}
 .avq form.f>label{color:var(--mut);font-size:13px}
-.avq input[type=text],.avq input[type=datetime-local],.avq input[type=date],.avq input[type=number],.avq textarea,.avq select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:100%;font:inherit;font-size:14px}
+.avq input[type=time],.avq input[type=text],.avq input[type=datetime-local],.avq input[type=date],.avq input[type=number],.avq textarea,.avq select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:100%;font:inherit;font-size:14px}
 .avq textarea{min-height:70px}.avq .ck{color:var(--ink)!important;font-size:13.5px}
 .avq .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.avq .linha>*{flex:1;min-width:120px}
 .avq .cores{display:flex;gap:10px;flex-wrap:wrap}.avq .cores label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:center}
@@ -62,10 +62,10 @@ async function carregarAvisos(){
 }
 window.telaAvisosQuiosque=function(){if(!A)carregarAvisos();else desenharAvisos()};
 function desenharAvisos(){
-  $("painel").innerHTML=`<div class="avq"><div class="avq-sub"><button data-s="avisos" class="${SUB==="avisos"?"on":""}">Avisos</button><button data-s="rotas" class="${SUB==="rotas"?"on":""}">Lista de rotas</button><button id="avqRec" style="margin-left:auto">Atualizar</button></div><div id="avqC"></div></div>`;
+  $("painel").innerHTML=`<div class="avq"><div class="avq-sub"><button data-s="avisos" class="${SUB==="avisos"?"on":""}">Avisos</button><button data-s="rotas" class="${SUB==="rotas"?"on":""}">Lista de rotas</button><button data-s="tela" class="${SUB==="tela"?"on":""}">Brilho e tela</button><button id="avqRec" style="margin-left:auto">Atualizar</button></div><div id="avqC"></div></div>`;
   document.querySelectorAll(".avq-sub [data-s]").forEach(b=>b.onclick=()=>{SUB=b.dataset.s;desenharAvisos()});
   $("avqRec").onclick=carregarAvisos;
-  SUB==="rotas"?telaRotas():telaLista();
+  SUB==="rotas"?telaRotas():SUB==="tela"?telaTela():telaLista();
 }
 function onibusDoAviso(a){
   const rec=A.onibus.filter(o=>o.visto&&Date.now()-new Date(o.visto)<7*864e5);
@@ -160,6 +160,29 @@ function editar(id,copia){
   if(id&&!copia)$("aDel").onclick=async()=>{if(!confirm("Apagar este aviso e o relatório de ciente dele?"))return;
     try{await rpc("quiosque_aviso_apagar",{p_token:TOKEN,p_id:id});box.classList.add("hidden");carregarAvisos()}catch(e){msg("aMsg",e.message,"err")}};
   pinta();prev();box.scrollIntoView({behavior:"smooth"});
+}
+async function telaTela(){
+  $("avqC").innerHTML='<div class="box nota">Carregando…</div>';
+  let T;try{T=await rpc("quiosque_tela",{p_token:TOKEN})}catch(e){$("avqC").innerHTML='<div class="box">Erro: '+esc(e.message)+'</div>';return}
+  const ed=A.edita;
+  const faixa=f=>`<tr><td><input type="time" value="${esc(f.de)}" data-k="de"></td><td><input type="time" value="${esc(f.ate)}" data-k="ate"></td><td><input type="number" min="5" max="100" value="${+f.pct}" data-k="pct"> %</td><td><button class="btn sm" style="color:var(--red)" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
+  $("avqC").innerHTML=`<div class="box"><h2>Brilho por horário</h2>
+    <p class="nota">O celular ajusta o brilho sozinho conforme a hora (o motorista não mexe). Vale para os celulares Device Owner com Android 9 ou mais; nos Android 7 só na tela do quiosque. Precisa do Monitor 0.9.1.</p>
+    <label class="ck"><input type="checkbox" id="tBOn" ${T.brilho_on?"checked":""}> Controlar o brilho pela central</label>
+    <table class="rt" style="max-width:520px;margin-top:8px"><thead><tr><th>De</th><th>Até</th><th>Brilho</th><th></th></tr></thead><tbody id="tFx">${T.brilho.map(faixa).join("")}</tbody></table>
+    ${ed?'<button class="btn sm" id="tAdd" style="margin-top:6px">+ Faixa</button>':""}</div>
+    <div class="box"><h2>Tela ligada em rota</h2>
+    <p class="nota">Enquanto o ônibus está em rota a tela não apaga. Em rota = viagem aberta no app de apontamento OU o carro andou nos últimos minutos. Fora disso a tela volta a apagar sozinha.</p>
+    <label class="ck"><input type="checkbox" id="tLOn" ${T.tela_ligada_on?"checked":""}> Manter a tela ligada em rota</label>
+    <div class="linha" style="max-width:520px;margin-top:6px"><span class="nota">Continua ligada depois que o carro para por</span><input type="number" id="tMin" min="1" max="120" value="${+T.tela_ligada_min}" style="max-width:90px"><span class="nota">minutos</span></div></div>
+    ${ed?'<div class="box"><button class="btn" id="tSalvar" style="background:var(--brand);color:#fff;border-color:var(--brand)">Salvar</button> <span id="tMsg" class="msg"></span></div>':""}`;
+  if(!ed)return;
+  $("tAdd").onclick=()=>$("tFx").insertAdjacentHTML("beforeend",faixa({de:"00:00",ate:"00:00",pct:50}));
+  $("tSalvar").onclick=async()=>{
+    const fx=[...$("tFx").rows].map(tr=>{const o={};tr.querySelectorAll("[data-k]").forEach(i=>o[i.dataset.k]=i.dataset.k==="pct"?+i.value:i.value);return o}).filter(f=>f.de&&f.ate);
+    msg("tMsg","Salvando…");
+    try{await rpc("quiosque_tela",{p_token:TOKEN,p_cfg:{brilho_on:$("tBOn").checked,brilho:fx,tela_ligada_on:$("tLOn").checked,tela_ligada_min:+$("tMin").value}});msg("tMsg","Salvo. Os celulares pegam em até 30 min (ou na hora com o comando Recarregar configuração).")}
+    catch(e){msg("tMsg",e.message,"err")}};
 }
 const linhaRota=r=>`<tr><td><input type="text" value="${esc(r.sigla)}" data-k="sigla"></td><td><input type="text" value="${esc(r.box||"")}" data-k="box" placeholder="—"></td><td><input type="text" value="${esc(r.nome_antigo)}" data-k="nome_antigo"></td><td><input type="text" value="${esc(r.grupo||"")}" data-k="grupo"></td><td><input type="number" value="${r.ordem??0}" data-k="ordem"></td><td><input type="checkbox" ${r.ativo!==false?"checked":""} data-k="ativo"></td><td><button class="btn sm" style="color:var(--red)" onclick="this.closest('tr').remove()">✕</button></td></tr>`;
 function telaRotas(){
