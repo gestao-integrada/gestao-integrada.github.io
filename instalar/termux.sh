@@ -41,11 +41,7 @@ find_port() {
 save_dev() { grep -v "^$1 " "$SAVED" > "$SAVED.t"; echo "$1 $2" >> "$SAVED.t"; mv "$SAVED.t" "$SAVED"; }
 
 pair_new() {
-  echo -e "\n${Y}No celular do onibus: Depuracao sem fio > Parear dispositivo com codigo de pareamento${N}"
-  echo "Digite o que aparece na janelinha: IP:porta e o codigo, separados por espaco"
-  echo "  exemplo: 192.168.43.25:37123 482910"
-  read -rp "> " a b
-  local hp="" code=""
+  local a=$1 b=$2 hp="" code=""; LAST_DEV=""
   for x in $a $b; do case "$x" in *:*) hp=$x ;; *) code=$x ;; esac; done
   [ -z "$code" ] && { echo -e "${R}Faltou o codigo.${N}"; return; }
   if [ -z "$hp" ]; then   # so o codigo: tenta achar a janelinha sozinho
@@ -62,7 +58,7 @@ pair_new() {
     read -rp "Nao achei. Digite SO o numero da porta do topo da tela (ex: 41567): " cp
     [ -n "$cp" ] && adb connect "$ip:$cp" >/dev/null
   fi
-  [ -n "$cp" ] && { save_dev "$ip" "$cp"; echo -e "${G}Conectado em $ip:$cp. Da proxima vez ele reconecta sozinho.${N}"; }
+  [ -n "$cp" ] && { save_dev "$ip" "$cp"; LAST_DEV="$ip:$cp"; echo -e "${G}Conectado em $ip:$cp.${N}"; }
 }
 
 connect_all() {
@@ -162,24 +158,23 @@ setup() {
   fi
 }
 
-while true; do
-  echo -e "\nProcurando celulares no Wi-Fi..."
-  connect_all
-  echo -e "\n${C}======= CELULARES ENCONTRADOS =======${N}"
-  [ ${#DEVS[@]} -eq 0 ] && echo "  (nenhum ainda)"
-  for i in "${!DEVS[@]}"; do
-    s=${DEVS[$i]}
-    v=$(sh_ "$s" "dumpsys package $PKG" | grep -oE 'versionName=[^ ]+' | head -1 | cut -d= -f2)
-    o=""; is_owner "$s" && o=" | Device Owner"
-    echo "  [$((i+1))] $(sh_ "$s" 'getprop ro.product.model') Android $(sh_ "$s" 'getprop ro.build.version.release')  ${s%%:*}  (${v:+Monitor $v}${v:-sem Monitor}$o)"
-  done
-  echo -e "\n  Numero (ex: 1) = preparar   T = todos   N = parear celular novo   Enter = procurar de novo   S = sair"
-  read -rp "Escolha: " op; op=${op^^}
-  case "$op" in
-    S) break ;;
-    N) pair_new ;;
-    "") ;;
-    T) for s in "${DEVS[@]}"; do setup "$s"; done ;;
-    *) for n in ${op//,/ }; do s=${DEVS[$((n-1))]}; [ -n "$s" ] && setup "$s"; done ;;
-  esac
+# 1) celulares que ja estao conectados/pareados: prepara direto
+echo -e "\nProcurando celulares ja pareados..."
+connect_all
+LV=$(jq -r .versionName latest.json 2>/dev/null)
+for s in "${DEVS[@]}"; do
+  v=$(sh_ "$s" "dumpsys package $PKG" | grep -oE 'versionName=[^ ]+' | head -1 | cut -d= -f2)
+  if [ "$v" = "$LV" ] && is_owner "$s"; then echo -e "${G}[OK]${N} ${s%%:*} ja esta pronto (Monitor $v, Device Owner)"; else setup "$s"; fi
 done
+
+# 2) celulares novos: so colar a linha da janelinha; pareia, conecta e prepara sozinho
+while true; do
+  echo -e "\n${C}======= CELULAR NOVO =======${N}"
+  echo -e "${Y}No celular do onibus: Depuracao sem fio > Parear dispositivo com codigo de pareamento${N}"
+  echo "Digite o IP:porta e o codigo da janelinha (ex: 192.168.43.25:37123 482910)"
+  read -rp "> (Enter vazio = sair) " a b
+  [ -z "$a" ] && break
+  pair_new "$a" "$b"
+  [ -n "$LAST_DEV" ] && setup "$LAST_DEV"
+done
+echo "Fim."
