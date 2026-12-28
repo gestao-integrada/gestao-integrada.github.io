@@ -275,10 +275,13 @@ async function carregar(){
 // tempo de rota na cidade: roteirização "TEMPO DE ROTA" (saída da cerca 1 até a entrada na cerca 2), ligado à viagem de IDA
 let TR=null;
 async function juntaTempoRota(L,de,ate){TR=null;try{TR=await rpc("bi_tempo_rota",{p_token:TOKEN,p_de:de,p_ate:ate})}catch(e){TR=null;return}
-  const m={};(TR.viagens||[]).forEach(t=>m[t.data+"|"+t.frota+"|"+t.linha+"|"+(t.tipo||"IDA")]=t);
+  // mesmo carro/rota/sentido pode ter 2 viagens no dia (1º e 2º turno): fica com o tempo de hora mais próxima da viagem (até 4 h)
+  const m={};(TR.viagens||[]).forEach(t=>{const k=t.data+"|"+t.frota+"|"+t.linha+"|"+(t.tipo||"IDA");(m[k]=m[k]||[]).push(t)});
   const rt={};(TR.roteiros||[]).forEach(r=>rt[r.roteiro]=r);
   const md=TR.medias||{};
-  L.forEach(x=>{const t=m[x.data+"|"+x.frota+"|"+x.linha+"|"+x.tipo];if(t){const r=rt[t.roteiro],v=x.tipo==="VOLTA";
+  L.forEach(x=>{const ref=x.hora_real||x.prevista;let t=null,mel=241;
+    (m[x.data+"|"+x.frota+"|"+x.linha+"|"+x.tipo]||[]).forEach(g=>{const d=ref?difHM(minLocal(x.tipo==="VOLTA"?g.ini:g.fim),ref):0;const a=d==null?240:Math.abs(d);if(a<mel){mel=a;t=g}});
+    if(t){const r=rt[t.roteiro],v=x.tipo==="VOLTA";
     x.tr=Object.assign({},t,{rt:r,de:v?r.b:r.a,para:v?r.a:r.b,med:md[v?t.linha+"|VOLTA":t.linha]||null});x.tr.av=avaliaTR(t.min,x.tr.med);x.tr_min=t.min}})}
 // compara com a média da rota (últimos 60 dias): até 15% (mínimo 5 min) de diferença = normal
 function avaliaTR(min,med){if(!med||!med.n)return{t:"normal",c:"c-ok",tol:null};const tol=Math.max(5,Math.round(med.media*.15)),d=min-med.media;
