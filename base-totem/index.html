@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Base metálica do totem</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e4e8f0;--brand:#2563eb}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:16px 18px 6px;max-width:1100px;margin:auto}h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--mut)}
+main{max-width:1100px;margin:auto;padding:8px 12px 40px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
+h2{font-size:18px;margin:0 0 10px}h3{font-size:15px;margin:0 0 2px}
+#viewer{position:relative;height:70vh;min-height:380px;border-radius:12px;overflow:hidden;background:linear-gradient(#eef2f8,#d9e0ea)}
+#viewer canvas{display:block}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.bar button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer}
+.bar button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.dim{font:600 12px system-ui;background:#fff;border:1px solid #db2777;color:#9d174d;padding:1px 6px;border-radius:6px;white-space:nowrap}
+.lbl{font:600 12px system-ui;background:#0f172acc;color:#fff;padding:2px 7px;border-radius:6px;white-space:nowrap}
+.hint{color:var(--mut);font-size:13px;margin-top:6px}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.fotos figure{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.fotos img{width:100%;display:block}.fotos figcaption{padding:6px 10px;font-size:13px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:#f8fafc}
+ul.buy{padding-left:18px;margin:0}ul.buy li{margin:0 0 8px}ul.buy span{color:var(--mut);font-size:13px}
+.passo{display:flex;gap:12px;border-top:1px solid var(--line);padding:12px 0}.passo:first-of-type{border-top:0}
+.num{flex:0 0 32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.passo p{margin:2px 0 6px;color:#334155}.passo img{max-width:100%;border:1px solid var(--line);border-radius:8px;margin:4px 0;display:block}
+.aviso{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 12px;font-size:14px}
+a.btn{display:inline-block;margin:4px 6px 0 0;padding:8px 12px;border-radius:8px;background:var(--brand);color:#fff;text-decoration:none;font-size:14px}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head><body>
+<header><h1>Base metálica do totem</h1><p>Coluna de tubo redondo 2" com caixa trancada para o modem 4G e as bobinas. Totem CUSTOM Connect preso por 4 presilhas que só soltam por dentro da caixa.</p></header>
+<main>
+<section><h2>Modelo 3D</h2>
+<div id="viewer"></div>
+<div class="bar" id="bar">
+ <button data-a="totem" class="on">Totem</button>
+ <button data-a="porta">Abrir porta</button>
+ <button data-a="medidas" class="on">Medidas</button>
+ <button data-a="nomes">Nomes das peças</button>
+ <button data-v="iso">3D</button><button data-v="frente">Frente</button><button data-v="lado">Lado</button><button data-v="tras">Trás</button><button data-v="cima">Cima</button>
+</div>
+<div class="hint">Arraste para girar, pinça ou roda do mouse para zoom, dois dedos para mover. Medidas em milímetros.</div>
+</section>
+
+<section><h2>Fotos com as medidas</h2><div class="fotos" id="fotos"></div></section>
+
+<section><h2>Peças para fazer</h2>
+<table><tr><th>Peça</th><th>Material</th><th>Medida</th><th>Qtd</th></tr>
+<tr><td>Sapata (pé)</td><td>Chapa 3/16" (4,75 mm)</td><td>450 × 450 mm, 4 furos Ø12 a 40 mm das bordas</td><td>1</td></tr>
+<tr><td>Coluna</td><td>Tubo redondo 2" (50,8 mm) parede 2 mm</td><td>894 mm, furo Ø25 atrás a 100 mm do pé</td><td>1</td></tr>
+<tr><td>Reforço triangular</td><td>Chapa 3/16" (4,75 mm)</td><td>Triângulo 150 × 150 mm (4 quadrados cortados na diagonal)</td><td>8</td></tr>
+<tr><td>Fundo da caixa</td><td>Chapa 14 (2 mm)</td><td>400 × 350 mm, furo Ø40 no centro</td><td>1</td></tr>
+<tr><td>Lateral da caixa</td><td>Chapa 14 (2 mm)</td><td>350 × 296 mm, 5 furos Ø25 a 230 mm do pé</td><td>2</td></tr>
+<tr><td>Traseira da caixa</td><td>Chapa 14 (2 mm)</td><td>396 × 296 mm</td><td>1</td></tr>
+<tr><td>Porta</td><td>Chapa 14 (2 mm)</td><td>400 × 294 mm, furo Ø19 da fechadura</td><td>1</td></tr>
+<tr><td>Tampo</td><td>Chapa 3 mm</td><td>410 × 360 mm, furo Ø100 no centro, 4 furos Ø9 (350 e 320 mm), furo Ø13 da antena</td><td>1</td></tr>
+<tr><td>Presilha</td><td>Barra chata 1" × 3/16"</td><td>60 mm com furo Ø9 + calço de 15 mm soldado embaixo</td><td>4</td></tr>
+<tr><td>Chapéu da ventilação</td><td>Cantoneira 1.1/2" × 1/8"</td><td>280 mm</td><td>2</td></tr>
+<tr><td>Batente da fechadura</td><td>Barra chata 3/4" × 1/8"</td><td>80 mm</td><td>1</td></tr>
+</table></section>
+
+<section><h2>Lista de compra</h2><ul class="buy"><li><b>Tubo redondo 2 pol. (50,8 mm) parede 2 mm, pedaço de 1 m</b></li><li><b>Chapa 14 (2 mm) cortada na guilhotina da loja</b><br><span>Leve esta lista: fundo 400 mm x 350 mm; 2 laterais 350 mm x 296 mm; traseira 396 mm x 296 mm; porta 400 mm x 294 mm</span></li><li><b>Chapa 3/16 (4,75 mm) cortada na loja</b><br><span>1 peça 450 mm x 450 mm (sapata) e 4 quadrados 150 mm x 150 mm cortados na diagonal (8 reforços)</span></li><li><b>Chapa 3 mm cortada 410 mm x 360 mm</b></li><li><b>Barra chata 3/4 x 1/8 pol., 80 mm (batente)</b></li><li><b>Barra chata 1 x 3/16 pol., 4 pedaços de 60 mm + 4 calços de 15 mm (presilhas)</b></li><li><b>Cantoneira 1.1/2 x 1/8 pol., 2 pedaços de 280 mm (chapéus)</b></li><li><b>Parafuso francês (cabeça abaulada) M8 x 30 com porca e arruela de pressão</b><br><span>Prendem as presilhas; não dá para soltar por fora</span> <em>× 4</em></li><li><b>Fechadura tubular com came, furo 19 mm, com 2 chaves</b><br><span>Tipo de gaveta de aço ou caixa de correio</span></li><li><b>Dobradiça gonzo 12 mm para soldar</b> <em>× 2</em></li><li><b>Parabolt 3/8 x 3 pol.</b><br><span>Chumbam a sapata no piso de concreto</span> <em>× 4</em></li><li><b>Passa-cabo de borracha</b><br><span>Para os furos de 25, 40 e 100 mm</span> <em>× 4</em></li><li><b>Antena 4G externa com conector SMA de passagem</b><br><span>A caixa de aço bloqueia o sinal do modem</span></li><li><b>Fundo anticorrosivo e esmalte sintético (ou pintura epóxi)</b><br><span>Cerca de 1/2 litro de cada</span></li><li><b>Fio terra verde-amarelo 2,5 mm² com terminal olhal e parafuso M5</b><br><span>Liga a base de aço ao terra da tomada</span></li></ul>
+<h3 style="margin-top:12px">Ferramentas</h3><ul class="buy"><li>Máquina de solda (eletrodo ou MIG)</li><li>Policorte ou esmerilhadeira com disco de corte</li><li>Furadeira com brocas 9, 10, 12 e 13 mm</li><li>Serra-copo 19, 40, 50 e 60 mm</li><li>Trena, esquadro, nível e riscador</li><li>Grampos (sargentos)</li><li>Chave de boca 13 mm</li><li>Furadeira de impacto com broca de concreto 10 mm</li><li>Pistola de pintura ou rolo</li></ul></section>
+
+<section><h2>Fazer as peças</h2><div class="passo"><div class="num">1</div><div><h3>Marcar e cortar o tubo</h3><p>Meça 894 mm no tubo de 2 pol., risque em volta no esquadro e corte reto na policorte. Tire a rebarba.</p><img loading="lazy" src="passos/a01.jpg" alt=""><img loading="lazy" src="passos/a02.jpg" alt=""></div></div><div class="passo"><div class="num">2</div><div><h3>Furar a sapata</h3><p>4 furos de 12 mm a 40 mm de cada borda.</p><img loading="lazy" src="passos/a03.jpg" alt=""><img loading="lazy" src="passos/a04.jpg" alt=""></div></div><div class="passo"><div class="num">3</div><div><h3>Furar a entrada da energia</h3><p>Furo de 25 mm, 100 mm acima do pé.<br>Esse lado fica virado para trás.</p><img loading="lazy" src="passos/a05.jpg" alt=""><img loading="lazy" src="passos/a06.jpg" alt=""></div></div><div class="passo"><div class="num">4</div><div><h3>Furar o tampo</h3><p>Furo grande de 100 mm no centro (serra-copo).<br>4 furos de 9 mm das presilhas: 350 mm entre os dos lados e 320 mm entre os da frente e do fundo.<br>Furo de 13 mm da antena no canto de trás.</p><img loading="lazy" src="passos/a07.jpg" alt=""><img loading="lazy" src="passos/a08.jpg" alt=""><img loading="lazy" src="passos/a09.jpg" alt=""></div></div><div class="passo"><div class="num">5</div><div><h3>Furar o fundo da caixa</h3><p>Furo de 40 mm bem no centro. Fica em cima do tubo.</p><img loading="lazy" src="passos/a10.jpg" alt=""></div></div><div class="passo"><div class="num">6</div><div><h3>Furar a ventilação</h3><p>5 furos de 25 mm em linha, a 50 mm um do outro.<br>A 230 mm do pé da chapa.</p><img loading="lazy" src="passos/a11.jpg" alt=""><img loading="lazy" src="passos/a12.jpg" alt=""></div></div><div class="passo"><div class="num">7</div><div><h3>Furar a fechadura</h3><p>Furo de 19 mm a 35 mm da borda direita, no meio da altura.</p><img loading="lazy" src="passos/a13.jpg" alt=""></div></div><div class="passo"><div class="num">8</div><div><h3>Soldar os gonzos na porta</h3><p>Metade de cada dobradiça na borda esquerda.<br>Um a 30 mm de baixo, outro a 30 mm do alto.</p><img loading="lazy" src="passos/a14.jpg" alt=""></div></div><div class="passo"><div class="num">9</div><div><h3>Fazer as 4 presilhas</h3><p>Fure 9 mm no meio de cada barra de 60 mm.<br>Solde um calço de 15 mm embaixo de uma das pontas.</p><img loading="lazy" src="passos/a15.jpg" alt=""><img loading="lazy" src="passos/a16.jpg" alt=""></div></div></section>
+<section><h2>Montagem</h2><div class="passo"><div class="num">1</div><div><h3>Deitar a sapata na bancada</h3><p>Furos dos chumbadores para cima.</p></div></div><div class="passo"><div class="num">2</div><div><h3>Soldar o tubo no centro</h3><p>Tubo em pé no centro da sapata, furo de 25 mm para trás.<br>Confira o prumo com o nível em 2 lados.<br>Ponteie, confira de novo, solde em volta.</p><img loading="lazy" src="passos/a17.jpg" alt=""></div></div><div class="passo"><div class="num">3</div><div><h3>Soldar os 4 reforços do pé</h3><p>Um triângulo de cada lado, em cruz, ângulo reto no canto entre tubo e sapata.<br>Solde dos dois lados de cada um.</p><img loading="lazy" src="passos/a18.jpg" alt=""></div></div><div class="passo"><div class="num">4</div><div><h3>Soldar o fundo da caixa</h3><p>Centralize o fundo em cima do tubo (furo de 40 mm sobre o tubo).<br>Confira o nível. Solde por baixo em volta do tubo.</p><img loading="lazy" src="passos/a19.jpg" alt=""></div></div><div class="passo"><div class="num">5</div><div><h3>Soldar os reforços embaixo da caixa</h3><p>Mesmos triângulos, de cabeça para baixo, entre a coluna e o fundo.</p><img loading="lazy" src="passos/a20.jpg" alt=""></div></div><div class="passo"><div class="num">6</div><div><h3>Levantar as paredes da caixa</h3><p>Laterais em cima das bordas do fundo, furos de ventilação em cima; traseira entre elas.<br>Frente fica aberta (é a porta).<br>Pontos de 2 cm a cada 10 cm, por dentro.</p><img loading="lazy" src="passos/a21.jpg" alt=""></div></div><div class="passo"><div class="num">7</div><div><h3>Soldar os chapéus da ventilação</h3><p>Cantoneira deitada por fora, logo acima dos furos.<br>Uma aba encostada na chapa, a outra pendurada na frente dos furos.<br>Ar entra por baixo, água de cima não.</p><img loading="lazy" src="passos/a22.jpg" alt=""></div></div><div class="passo"><div class="num">8</div><div><h3>Soldar o batente, pôr modem e bobinas</h3><p>Barrinha em pé, por dentro da lateral direita, 5 mm para trás da borda.<br>A lingueta da fechadura gira para trás dela.<br>Ponha o modem à esquerda e as bobinas de reserva à direita.</p><img loading="lazy" src="passos/a23.jpg" alt=""></div></div><div class="passo"><div class="num">9</div><div><h3>Soldar o tampo</h3><p>Tampo sobra 5 mm para todos os lados. Furo de 60 mm para trás.<br>Solde por dentro.</p><img loading="lazy" src="passos/a24.jpg" alt=""></div></div><div class="passo"><div class="num">10</div><div><h3>Pendurar a porta</h3><p>Solde a outra metade dos gonzos na beira da lateral esquerda.<br>Deixe 1 mm de folga em cima e embaixo.</p><img loading="lazy" src="passos/a25.jpg" alt=""></div></div><div class="passo"><div class="num">11</div><div><h3>Instalar a fechadura</h3><p>Fechadura no furo de 19 mm, porca por dentro.<br>Ajuste a lingueta para travar atrás do batente.</p><img loading="lazy" src="passos/a26.jpg" alt=""></div></div><div class="passo"><div class="num">12</div><div><h3>Lixar e pintar</h3><p>Tire a escória e lixe as soldas.<br>Quebre todas as quinas e bordas das chapas com lixa (não pode cortar a mão).<br>Uma demão de fundo, duas de esmalte, por dentro e por fora.</p><img loading="lazy" src="passos/a27.jpg" alt=""></div></div><div class="passo"><div class="num">13</div><div><h3>Chumbar no piso</h3><p>Nunca deixe a base solta: com o totem em cima ela tomba fácil.<br>Coloque no lugar e risque os 4 furos no chão.<br>Fure o concreto com broca de 10 mm, 70 mm de fundo.<br>Bata os parabolts e aperte.</p><img loading="lazy" src="passos/a28.jpg" alt=""></div></div><div class="passo"><div class="num">14</div><div><h3>Prender o totem com as presilhas</h3><p>Passe o cabo de energia pelo furo de 25 mm do tubo, suba até a caixa e ligue numa régua lá dentro (totem e modem).<br>Assente o totem com o furo do pé sobre o furo grande do tampo.<br>Ponha as 4 presilhas: ponta sem calço em cima da borda do pé.<br>Parafuso francês por cima, porca por dentro da caixa. Aperte.<br>Fio terra da caixa no terra da tomada. Tranque a porta.</p><img loading="lazy" src="passos/a29.jpg" alt=""></div></div></section>
+
+<section><div class="aviso"><b>Importante:</b> a base tem que ser chumbada no piso com os 4 parabolts. Solta, ela tomba fácil com o totem em cima. Lixe todas as quinas, use passa-cabo de borracha em todos os furos de fio e ligue a caixa ao fio terra da tomada. As medidas do pé do totem foram tiradas do catálogo do CUSTOM Connect e precisam ser conferidas com trena antes de furar o tampo. Este projeto não foi revisado por engenheiro: peça para alguém qualificado conferir antes de usar.</div>
+<a class="btn" href="modelo.json" download>Baixar modelo 3D (dados)</a></section>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from './lib/OrbitControls.js';
+import {CSS2DRenderer,CSS2DObject} from './lib/CSS2DRenderer.js';
+const q=new URLSearchParams(location.search);
+const el=document.getElementById('viewer');
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(35,1,10,20000);cam.up.set(0,0,1);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(ren.domElement);
+const lab=new CSS2DRenderer();lab.domElement.style.cssText='position:absolute;top:0;left:0;pointer-events:none';el.appendChild(lab.domElement);
+const ctl=new OrbitControls(cam,ren.domElement);ctl.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,1.6));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(-1500,-2500,3500);scene.add(sun);
+const fill=new THREE.DirectionalLight(0xffffff,.6);fill.position.set(2000,1500,1000);scene.add(fill);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(650,64),new THREE.MeshStandardMaterial({color:0xc7cfda}));floor.position.z=-1;scene.add(floor);
+function b64(s,T){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new T(u.buffer)}
+const NOMES={sapata:'Sapata 450×450',coluna:'Tubo 2" × 894',caixa_fundo:'Fundo 400×350',lateral_dir:'Lateral 350×296',traseira:'Traseira 396×296',porta:'Porta 400×294',tampo:'Tampo 410×360',presilha_3:'Presilha (4)',chapeu_dir:'Chapéu ventilação',reforco_pe_1:'Reforço 150 (8)',modem:'Modem 4G',bobina_2:'Bobinas',batente:'Batente'};
+const parts={},groups={totem:[],porta:null};
+const data=await (await fetch('modelo.json')).json();
+for(const b of data.bodies){const s=data.shapes[b.shape];if(!s)continue;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(b64(s.positions,Float32Array),3));
+ g.setAttribute('normal',new THREE.BufferAttribute(b64(s.normals,Float32Array),3));g.setIndex(new THREE.BufferAttribute(b64(s.indices,Uint32Array),1));
+ const name=b.id.split('#')[1];const isT=name==='totem';
+ const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:b.color,metalness:isT?0.1:0.35,roughness:isT?0.6:0.55}));
+ m.matrixAutoUpdate=false;m.matrix.fromArray(b.matrix);m.userData.m0=m.matrix.clone();scene.add(m);
+ const eg=new THREE.LineSegments(new THREE.EdgesGeometry(g,30),new THREE.LineBasicMaterial({color:0x334155,transparent:true,opacity:.35}));m.add(eg);
+ parts[name]=m;if(isT)groups.totem.push(m);if(name==='porta')groups.porta=m}
+// tela do totem
+{const t=parts.totem;if(t){const sc=new THREE.Mesh(new THREE.PlaneGeometry(300,520),new THREE.MeshStandardMaterial({color:0x6f8fa8,roughness:.25,metalness:.1}));
+ const a=15*Math.PI/180;sc.rotation.x=Math.PI/2;const p=new THREE.Object3D();p.rotation.x=-a;p.position.set(0,-61,330);p.add(sc);sc.position.set(0,0,278);
+ const piv=new THREE.Group();piv.add(p);t.add(piv);groups.totem.push(piv)}}
+const box=n=>new THREE.Box3().setFromObject(parts[n]);
+const B={};for(const n in parts)B[n]=box(n);
+const top=B.tampo.max.z, zc=B.caixa_fundo.min.z;
+const dims=new THREE.Group();scene.add(dims);const dimL=[],nameL=[];
+function dim(a,b,txt,off){const pa=new THREE.Vector3(...a),pb=new THREE.Vector3(...b);
+ const geo=new THREE.BufferGeometry().setFromPoints([pa,pb]);dims.add(new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xdb2777})));
+ for(const p of [pa,pb]){const t=new THREE.Mesh(new THREE.SphereGeometry(5,8,8),new THREE.MeshBasicMaterial({color:0xdb2777}));t.position.copy(p);dims.add(t)}
+ const d=document.createElement('div');d.className='dim';d.textContent=txt||Math.round(pa.distanceTo(pb))+' mm';const o=new CSS2DObject(d);o.position.copy(pa.clone().add(pb).multiplyScalar(.5));dims.add(o);dimL.push(o)}
+dim([-265,-225,0],[-265,-225,top],'Altura '+Math.round(top)+' mm');
+dim([-225,-265,0],[225,-265,0]);dim([-265,-225,0],[-265,225,0]);
+dim([45,-30,4.75],[45,-30,zc],'Tubo '+Math.round(zc-4.75)+' mm');
+dim([-200,-215,zc],[200,-215,zc],'Caixa 400 mm');
+dim([245,-175,zc],[245,175,zc],'350 mm');
+dim([245,-175,zc],[245,-175,top],'Caixa '+Math.round(top-zc)+' mm');
+dim([25.4,0,170],[175.4,0,170],'Reforço 150');
+dim([-50,0,top+3],[50,0,top+3],'Furo Ø100');
+dim([-175,-180,top+12],[175,-180,top+12],'Parafusos 350');
+const names=new THREE.Group();scene.add(names);names.visible=false;
+for(const n in NOMES){if(!B[n])continue;const d=document.createElement('div');d.className='lbl';d.textContent=NOMES[n];const o=new CSS2DObject(d);B[n].getCenter(o.position);names.add(o);nameL.push(o);o.visible=false}
+const C=new THREE.Vector3(0,0,top*0.62);const CT=new THREE.Vector3(0,0,top*0.8);
+const VIEWS={iso:[1,-1.6,.6],frente:[0,-1,.12],lado:[1,0,.12],tras:[0,1,.12],cima:[0,-0.03,1]};
+function view(v){const d=new THREE.Vector3(...VIEWS[v]).normalize();const t=parts.totem.visible,c=t?CT:C,r=t?4300:3000;cam.position.copy(c).addScaledVector(d,v==='cima'?r*0.75:r);ctl.target.copy(c);ctl.update()}
+let open=false;
+function setDoor(a){const p=new THREE.Vector3(-200,-182,0);const m=new THREE.Matrix4().makeTranslation(p.x,p.y,0).multiply(new THREE.Matrix4().makeRotationZ(-a*Math.PI/180)).multiply(new THREE.Matrix4().makeTranslation(-p.x,-p.y,0));groups.porta.matrix.copy(m.multiply(groups.porta.userData.m0))}
+let ang=0,goal=0;
+function act(a,b){if(a==='totem'){const v=!groups.totem[0].visible;groups.totem.forEach(x=>x.visible=v);b&&b.classList.toggle('on',v)}
+ if(a==='porta'){open=!open;goal=open?95:0;b&&(b.textContent=open?'Fechar porta':'Abrir porta')}
+ if(a==='medidas'){dims.visible=!dims.visible;dimL.forEach(o=>o.visible=dims.visible);b&&b.classList.toggle('on',dims.visible)}
+ if(a==='nomes'){names.visible=!names.visible;nameL.forEach(o=>o.visible=names.visible);b&&b.classList.toggle('on',names.visible)}}
+document.getElementById('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a)act(b.dataset.a,b);if(b.dataset.v)view(b.dataset.v)});
+function size(){const w=el.clientWidth,h=el.clientHeight;cam.aspect=w/h;cam.updateProjectionMatrix();ren.setSize(w,h);lab.setSize(w,h)}
+addEventListener('resize',size);size();
+// modo foto (?foto=frente&totem=0&porta=1&medidas=1&nomes=1)
+if(q.get('totem')==='0')act('totem',document.querySelector('[data-a=totem]'));
+if(q.get('medidas')==='0')act('medidas',document.querySelector('[data-a=medidas]'));
+if(q.get('nomes')==='1')act('nomes',document.querySelector('[data-a=nomes]'));
+if(q.get('porta')==='1'){open=true;goal=95;ang=95}
+view(q.get('foto')||'iso');
+function loop(){requestAnimationFrame(loop);ang+= (goal-ang)*.12;setDoor(ang);ctl.update();ren.render(scene,cam);lab.render(scene,cam)}loop();
+window.pronto=true;
+const FOTOS=[['f1','Visão geral com o totem'],['f2','Só a base, com as medidas'],['f3','Frente, com as medidas'],['f4','Lado, com as medidas'],['f5','Visto de cima: furo do cabo e presilhas'],['f6','Porta aberta (compartimento do modem e das bobinas)'],['f7','Trás: furo da energia'],['f8','Nomes das peças']];
+document.getElementById('fotos').innerHTML=FOTOS.map(([f,t])=>`<figure><a href="fotos/${f}.jpg" target="_blank"><img loading="lazy" src="fotos/${f}.jpg" alt=""></a><figcaption>${t}</figcaption></figure>`).join('');
+</script></body></html>
