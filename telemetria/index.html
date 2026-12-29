@@ -520,7 +520,7 @@ function listaViagens(V){const el=$("mapaViag");if(!V.length){el.innerHTML=`<h3>
   el.innerHTML=`<h3>Rotas percorridas</h3><p class="sub">${V.length} rota${V.length>1?"s":""} · ${num(tot,1)} km. Cada rota vai de ligar até desligar a ignição. Clique para ver no mapa.</p>
    <button class="btn sm ${VIAG_SEL?"":"p"}" id="vTodas">Ver todas</button>
    ${Object.entries(porDia).reverse().map(([d,vs])=>`<div class="vdia">${esc(d)} <span>${num(vs.reduce((a,v)=>a+v.km,0),1)} km</span></div>`+vs.slice().reverse().map(v=>`<div class="vitem ${VIAG_SEL===v.id?"on":""}" data-v="${esc(v.id)}">
-     <b>${hm(v.iniT)} → ${hm(v.fimT)}${v.mot?` <em class="mchip" style="background:${COR_MOT[(v.mot-1)%6]}">Motorista ${v.mot}</em>`:""}</b><span class="vk">${num(v.km,1)} km</span>
+     <b>${hm(v.iniT)} → ${hm(v.fimT)}${v.mot?` <em class="mchip" style="background:${COR_MOT[(v.mot-1)%10]}">Motorista ${v.mot}</em>`:""}</b><span class="vk">${num(v.km,1)} km</span>
      <small>${dur(v.dur)} · máx ${v.vmax} km/h${v.litros!=null?" · ≈"+num(v.litros,1)+" l":""}${v.lenta>=1?" · "+dur(v.lenta)+" parado ligado":""}${v.desligou?" · 🔴 desligou":""}</small></div>`).join("")).join("")}`;
   $("vTodas").onclick=()=>{VIAG_SEL=null;vMapa()};
   el.querySelectorAll(".vitem").forEach(x=>x.onclick=()=>{VIAG_SEL=x.dataset.v;vMapa()});
@@ -628,23 +628,28 @@ function barrasH(itens,fmt){
 }
 const kpi=(ic,tit,v,sub,cl)=>`<div class="kpi ${cl||""}"><div class="ki">${ic}</div><div><span>${tit}</span><b>${v}</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
 // ---- motoristas estimados pelo jeito de dirigir (sem identificação: só agrupa rotas parecidas)
-const COR_MOT=["#2563eb","#db2777","#059669","#d97706","#7c3aed","#0891b2"];
+const COR_MOT=["#2563eb","#db2777","#059669","#d97706","#7c3aed","#0891b2","#dc2626","#65a30d","#9333ea","#475569"];
 function perfilViagem(v){const sv=RESUMO;RESUMO=v.ms;let t;try{t=calcExec()}finally{RESUMO=sv}
   const mov=Math.max(1,t.mov);let car=0,cn=0;for(const m of v.ms)if(m.carga_med!=null&&m.seg_mov){car+=m.carga_med*m.seg_mov;cn+=+m.seg_mov}
   return {t,f:[t.rpmmed??0,100*t.alto/mov,100*t.eco/mov,t.vmed??0,10*(t.acel+t.freio)/Math.max(1,v.km),cn?car/cn:0,100*t.lenta/Math.max(1,t.lig)]}}
 const NOMES_F=["RPM médio","% RPM alto","% faixa econômica","velocidade média","bruscas a cada 10 km","esforço do motor","% marcha lenta"];
-function motoristas(V){const ok=V.filter(v=>v.mov>=3&&v.km>=1);for(const v of V)v.mot=null;if(!ok.length)return[];
+function motoristas(V){const ok=V.filter(v=>v.mov>=3&&v.km>=1);for(const v of V){v.mot=null;v.curta=false}if(!V.length)return[];
   for(const v of ok)v.perf=perfilViagem(v);
-  const k=NOMES_F.length,med=[],dp=[],pis=[60,3,5,4,0.5,4,4]; // piso do desvio para não separar por diferença pequena
-  for(let i=0;i<k;i++){const a=ok.map(v=>v.perf.f[i]);med[i]=a.reduce((x,y)=>x+y,0)/a.length;dp[i]=Math.max(pis[i],Math.sqrt(a.reduce((x,y)=>x+(y-med[i])**2,0)/a.length))}
+  const k=NOMES_F.length,med=NOMES_F.map(()=>0),dp=NOMES_F.map(()=>1),pis=[60,3,5,4,0.5,4,4]; // piso do desvio para não separar por diferença pequena
+  for(let i=0;i<k&&ok.length;i++){const a=ok.map(v=>v.perf.f[i]);med[i]=a.reduce((x,y)=>x+y,0)/a.length;dp[i]=Math.max(pis[i],Math.sqrt(a.reduce((x,y)=>x+(y-med[i])**2,0)/a.length))}
   const z=v=>v.perf.f.map((x,i)=>(x-med[i])/dp[i]),dist=(a,b)=>Math.sqrt(a.reduce((s,x,i)=>s+(x-b[i])**2,0)/k);
   const G=[];for(const v of ok.sort((a,b)=>a.iniT-b.iniT)){const zv=z(v);let best=null,bd=1e9;
     for(const g of G){const d=dist(zv,g.c);if(d<bd){bd=d;best=g}}
-    if(!best||(bd>1.1&&G.length<6)){best={n:G.length+1,c:zv.slice(),vs:[]};G.push(best);bd=null}
+    if(!best||(bd>1.1&&G.length<10)){best={n:G.length+1,c:zv.slice(),vs:[]};G.push(best);bd=null}
     else best.c=best.c.map((x,i)=>(x*best.vs.length+zv[i])/(best.vs.length+1));
     best.vs.push(v);v.mot=best.n;v.semelhanca=bd==null?null:Math.max(0,Math.round(100-bd*45))}
+  // rota curta (menos de 3 min andando ou 1 km) não tem dado para comparar: fica com o motorista da rota vizinha (mais próxima no horário)
+  if(!G.length){G.push({n:1,c:NOMES_F.map(()=>0),vs:[]})}
+  const longas=ok.slice().sort((a,b)=>a.iniT-b.iniT);
+  for(const v of V.filter(v=>!v.mot)){let viz=null,dm=1e15;for(const o of longas){const d=Math.min(Math.abs(o.iniT-v.fimT),Math.abs(v.iniT-o.fimT));if(d<dm){dm=d;viz=o}}
+    v.perf=v.perf||perfilViagem(v);const g=viz?G.find(x=>x.n===viz.mot):G[0];v.mot=g.n;v.semelhanca=null;v.curta=true;g.vs.push(v)}
   for(const g of G){const sv=RESUMO;RESUMO=g.vs.flatMap(v=>v.ms);try{g.t=calcExec()}finally{RESUMO=sv}g.km=g.vs.reduce((a,v)=>a+v.km,0);
-    g.f=NOMES_F.map((_,i)=>g.vs.reduce((a,v)=>a+v.perf.f[i],0)/g.vs.length)}
+    const base=g.vs.filter(v=>!v.curta).length?g.vs.filter(v=>!v.curta):g.vs;g.f=NOMES_F.map((_,i)=>base.reduce((a,v)=>a+v.perf.f[i],0)/base.length)}
   return G}
 let MOT_SEL=null;
 const DIR_F=[-1,-1,1,0,-1,-1,-1]; // -1 = menor é melhor, 1 = maior é melhor, 0 = neutro
@@ -653,15 +658,15 @@ function secMotoristas(){const V=viagens(),G=motoristas(V);
   if(!G.length)return `<p class="sub">Precisa de pelo menos uma rota com 3 min andando e 1 km. Escolha um período maior.</p>`;
   const ord=[...G].sort((a,b)=>(b.t.nota??0)-(a.t.nota??0));const sel=G.find(g=>g.n===MOT_SEL);
   return `<p class="sub">Estimativa: o rastreador não sabe quem dirige. Comparo cada rota pelo jeito de dirigir; rotas parecidas ficam com o mesmo número. <b>Clique num motorista</b> para ver as rotas dele e o que derrubou a nota.</p>
-   <div class="kpis">${ord.map(g=>`<div class="kpi mot-c ${g.n===MOT_SEL?"on":""}" data-mot="${g.n}" style="border-left:5px solid ${COR_MOT[(g.n-1)%6]}"><div class="ki">🧑‍✈️</div><div><span>Motorista ${g.n}</span><b>Nota ${g.t.nota??"—"}</b><small>${g.vs.length} rota${g.vs.length>1?"s":""} · ${num(g.km,1)} km${g.t.kml?" · "+num(g.t.kml,1)+" km/l":""}</small></div></div>`).join("")}</div>
+   <div class="kpis">${ord.map(g=>`<div class="kpi mot-c ${g.n===MOT_SEL?"on":""}" data-mot="${g.n}" style="border-left:5px solid ${COR_MOT[(g.n-1)%10]}"><div class="ki">🧑‍✈️</div><div><span>Motorista ${g.n}</span><b>Nota ${g.t.nota??"—"}</b><small>${g.vs.length} rota${g.vs.length>1?"s":""} · ${num(g.km,1)} km${g.t.kml?" · "+num(g.t.kml,1)+" km/l":""}</small></div></div>`).join("")}</div>
    ${sel?detMotorista(sel,G):`<div class="chart"><h3>Quem dirigiu cada rota</h3>${V.filter(v=>v.mot).sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,true)).join("")}</div>`}`}
 function linhaRota(v,comMot){const d=v.perf.t.desc.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,2);
-  return `<div class="mot-l" data-viag="${esc(v.id)}" title="Ver no mapa"><i style="background:${COR_MOT[(v.mot-1)%6]}"></i>${comMot?`<b>Motorista ${v.mot}</b> `:""}${esc(v.dia)} ${hm(v.iniT)} → ${hm(v.fimT)} · ${num(v.km,1)} km · <b>nota ${v.perf.t.nota??"—"}</b>${d.length?` <small>perdeu em: ${d.map(x=>x[0]+" −"+num(x[1])).join(", ")}</small>`:""} <small>${v.semelhanca==null?"(1ª rota desse jeito)":"(parecido "+v.semelhanca+"%)"}</small> <span class="vermapa">🗺️ ver no mapa</span></div>`}
+  return `<div class="mot-l" data-viag="${esc(v.id)}" title="Ver no mapa"><i style="background:${COR_MOT[(v.mot-1)%10]}"></i>${comMot?`<b>Motorista ${v.mot}</b> `:""}${esc(v.dia)} ${hm(v.iniT)} → ${hm(v.fimT)} · ${num(v.km,1)} km · <b>nota ${v.perf.t.nota??"—"}</b>${d.length?` <small>perdeu em: ${d.map(x=>x[0]+" −"+num(x[1])).join(", ")}</small>`:""} <small>${v.curta?"(rota curta: mesmo motorista da rota mais próxima)":v.semelhanca==null?"(1ª rota desse jeito)":"(parecido "+v.semelhanca+"%)"}</small> <span class="vermapa">🗺️ ver no mapa</span></div>`}
 function motivo(n,t){const p=(a,b)=>b?num(100*a/b)+"%":"—";return n==="Marcha lenta"?`${num(t.lenta)} min parado ligado (${p(t.lenta,t.lig)} do tempo ligado; tolerância 20%)`:n==="Fora da faixa econômica"?`só ${p(t.eco,t.mov)} do tempo andando na faixa econômica (meta 60%)`:n==="RPM alto"?`${num(t.alto,1)} min com motor acima de 3.000 rpm`:n==="Velocidade"?`${num(t.v80,1)} min acima de 80 km/h${t.v100?", "+num(t.v100,1)+" min acima de 100":""} · máx ${t.vmax} km/h`:n==="Bruscas"?`${t.acel} arrancada${t.acel==1?"":"s"} e ${t.freio} freada${t.freio==1?"":"s"} fortes em ${num(t.km||0,1)} km`:""}
 function detMotorista(g,G){const out=G.filter(x=>x!==g),ref=out.length?NOMES_F.map((_,i)=>out.reduce((a,x)=>a+x.f[i]*x.vs.length,0)/out.reduce((a,x)=>a+x.vs.length,0)):null;
   const desc=g.t.desc.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]);
   const dif=[];if(ref)NOMES_F.forEach((nm,i)=>{if(!DIR_F[i])return;const d=(g.f[i]-ref[i])*DIR_F[i],tol=[80,3,5,0,0.4,5,5][i];if(Math.abs(d)>tol)dif.push([nm,d<0,i])});
-  return `<div class="chart mot-det" style="border-top:4px solid ${COR_MOT[(g.n-1)%6]}"><div class="flex"><h3>Motorista ${g.n} · nota ${g.t.nota??"—"}</h3><button class="btn sm" data-mot="0">✕ fechar</button></div>
+  return `<div class="chart mot-det" style="border-top:4px solid ${COR_MOT[(g.n-1)%10]}"><div class="flex"><h3>Motorista ${g.n} · nota ${g.t.nota??"—"}</h3><button class="btn sm" data-mot="0">✕ fechar</button></div>
    <h4>O que tirou pontos da nota (começa em 100)</h4>
    ${desc.length?`<div class="barras-d">${desc.map(x=>`<div><span>${esc(x[0])}<small>${motivo(x[0],g.t)}</small></span><i style="width:${Math.min(100,x[1]*5)}%"></i><b>−${num(x[1],1)}</b></div>`).join("")}</div>`:`<p class="sub">Nada relevante: dirigiu dentro do esperado.</p>`}
    ${ref?`<h4>O que ele faz de diferente dos outros</h4>${dif.length?`<ul class="dif">${dif.map(([nm,pior,i])=>`<li class="${pior?"pior":"melhor"}">${pior?"⚠️ Pior":"✅ Melhor"} em <b>${nm}</b>: ${UN_F[i](g.f[i])} contra ${UN_F[i](ref[i])} dos outros</li>`).join("")}</ul>`:`<p class="sub">Muito parecido com os outros.</p>`}
