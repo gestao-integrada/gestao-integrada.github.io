@@ -526,20 +526,13 @@ function listaViagens(V){const el=$("mapaViag");if(!V.length){el.innerHTML=`<h3>
   $("vTodas").onclick=()=>{VIAG_SEL=null;vMapa()};
   el.querySelectorAll(".vitem").forEach(x=>x.onclick=()=>{VIAG_SEL=x.dataset.v;vMapa()});
 }
-// pontos detalhados da rota clicada (o banco guarda o segundo a segundo das últimas 6 h) e trechos sem ponto seguindo a estrada (OSRM/OpenStreetMap)
-const DET_VIAG={},ESTRADA={};let EST_FILA=0,EST_TIMER=null;
+// pontos detalhados da rota clicada (o banco guarda o segundo a segundo das últimas 6 h)
+const DET_VIAG={};let EST_TIMER=null;
 function distM(a,b){const R=6371e3,r=Math.PI/180,x=(b.lon-a.lon)*r*Math.cos((a.lat+b.lat)/2*r),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*R}
 async function detalheViagem(v){DET_VIAG[v.id]=null;
   try{const r=await rpc("tlt_historico",{p_token:TOKEN,p_imei:IMEI,p_de:new Date(v.iniT-6e4).toISOString(),p_ate:new Date(v.fimT+6e4).toISOString()})||[];
     DET_VIAG[v.id]=limparPts(r.filter(x=>x.lat&&x.lon&&x.sats>=3))}catch(e){DET_VIAG[v.id]=null}
-  if(VIAG_SEL===v.id&&ABA==="mapa")vMapa(true)}
-const chaveEst=(a,b)=>[a.lat,a.lon,b.lat,b.lon].map(x=>(+x).toFixed(5)).join(",");
-async function pedirEstrada(a,b){const k=chaveEst(a,b);ESTRADA[k]=null;if(EST_FILA>40)return;EST_FILA++;
-  try{const u=`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`;
-    const j=await (await fetch(u)).json(),rt=j.routes&&j.routes[0],reta=distM(a,b);
-    // só aceita se a estrada não faz volta grande (dentro da fábrica o mapa não tem as vias internas)
-    if(rt&&rt.distance<=Math.max(reta*1.8,reta+300)){ESTRADA[k]=rt.geometry.coordinates.map(c=>[c[1],c[0]]);
-      clearTimeout(EST_TIMER);EST_TIMER=setTimeout(()=>{if(ABA==="mapa")vMapa(true)},400)}}catch(e){}}
+  if(ABA==="mapa"&&(VIAG_SEL===v.id||!VIAG_SEL)){clearTimeout(EST_TIMER);EST_TIMER=setTimeout(()=>vMapa(true),300)}}
 function vMapa(silencioso){
   if(!MAPA){MAPA=L.map("mapa").setView([-3.0,-47.4],11);
     L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap"}).addTo(MAPA);
@@ -549,6 +542,10 @@ function vMapa(silencioso){
   const VV=viagens();motoristas(VV);listaViagens(VV);const vs=VV.find(v=>v.id===VIAG_SEL);
   let pts=pontosMapa();if(vs){pts=pts.filter(p=>{const t=+new Date(p.ts);return t>=vs.iniT-6e4&&t<=vs.fimT+6e4});
     const det=DET_VIAG[vs.id];if(det===undefined)detalheViagem(vs);else if(det&&det.length>pts.length)pts=det;}
+  else{ // todas: troca o resumo por minuto pelo segundo a segundo de cada rota (quando ainda está no banco, últimas 6 h)
+    for(const v of VV){if(v.fimT<Date.now()-6*36e5)continue;const det=DET_VIAG[v.id];if(det===undefined){detalheViagem(v);continue}
+      if(det&&det.length){pts=pts.filter(p=>{const t=+new Date(p.ts);return t<v.iniT-6e4||t>v.fimT+6e4}).concat(det)}}
+    pts=limparPts(pts)}
   if(vs&&pts.length){const a=pts[0],b=pts[pts.length-1];
     L.marker([a.lat,a.lon],{icon:L.divIcon({className:"pino",html:`<div class="pino-i ini">▶ Saída ${hm(vs.iniT)}</div>`,iconSize:null})}).addTo(CAM);
     L.marker([b.lat,b.lon],{icon:L.divIcon({className:"pino",html:`<div class="pino-i fim">■ ${vs.desligou?"Desligou":"Fim"} ${hm(vs.fimT)}</div>`,iconSize:null})}).addTo(CAM);}
@@ -558,8 +555,7 @@ function vMapa(silencioso){
   for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];
     if((new Date(b.ts)-new Date(a.ts))/6e4>GAP_LIGADO_MIN*3){fecha();run=null;continue}
     const c=cor(b.vel);if(c!==runCor||!run){fecha();run=[[a.lat,a.lon]];runCor=c}
-    if(distM(a,b)>150){const k=chaveEst(a,b),e=ESTRADA[k];if(e===undefined)pedirEstrada(a,b);
-      if(e)for(const q of e)run.push(q);else if(distM(a,b)>400){fecha();run=[[b.lat,b.lon]];continue}}
+    {const dt=Math.max(1,(new Date(b.ts)-new Date(a.ts))/1e3),d=distM(a,b);if(d>1500||(d>300&&d/dt*3.6>130)){fecha();run=[[b.lat,b.lon]];continue}}
     run.push([b.lat,b.lon]);}
   fecha();
   for(const r of HIST.filter(r=>r.lat&&[253,255,247,246,252,236].includes(r.evento)))
