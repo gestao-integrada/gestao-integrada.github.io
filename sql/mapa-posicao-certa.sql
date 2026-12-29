@@ -92,8 +92,8 @@ begin
         -- chegada pelo GPS: 1ª entrada numa cerca de turno depois da saída (quando a TFleet não fechou a viagem)
         select v.*, public.normaliza_tag(v.frota) as f,
                case when upper(v.tipo) <> 'VOLTA' and v.chegada_ts is null then
-                 (select min(e.ts) from bi_cerca_eventos e join bi_cercas c on c.id = e.cerca_id
-                   where e.frota = public.normaliza_tag(v.frota) and e.tipo = 'entrada' and c.finalidade = 'turno'
+                 (select min(e.ts) from bi_cerca_eventos e join bi_cercas bc on bc.id = e.cerca_id
+                   where e.frota = public.normaliza_tag(v.frota) and e.tipo = 'entrada' and bc.finalidade = 'turno'
                      and e.ts > v.saida_ts + interval '10 minutes') end as chegada_gps
         from viagens v
         where v.saida_ts > now() - interval '8 hours' and (v.chegada_ts is null or v.chegada_ts > now() - interval '20 minutes')
