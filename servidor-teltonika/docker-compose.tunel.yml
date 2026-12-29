@@ -1,0 +1,10 @@
+# Túnel TCP público grátis (bore.pub) para quando a máquina não tem IP público (ex.: TV Box em casa).
+# Endereço aparece no log:  sudo docker logs receptor-tunel   → "listening at bore.pub:NNNNN"
+# Atenção: a porta muda se o túnel reiniciar; aí é preciso trocar no FMC150.
+services:
+  receptor-tunel:
+    image: ekzhang/bore:latest
+    container_name: receptor-tunel
+    restart: unless-stopped
+    command: ["local", "5027", "--local-host", "receptor-teltonika", "--to", "bore.pub"]
+    depends_on: [receptor-teltonika]
