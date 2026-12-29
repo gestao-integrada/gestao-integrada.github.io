@@ -133,16 +133,26 @@ const IO={
  123:["CAN Flags de controle",1,"",0,4],132:["CAN Flags de segurança",1,"",0,8],151:["CAN Temp. bateria",0.1,"°C",1,2],152:["CAN Nível bateria",1,"%",0,1],
  160:["CAN Qtde falhas DTC",1,"",0,1],168:["CAN Tensão bateria",1,"V",0,2],187:["CAN Peso carga",1,"kg",0,4],189:["CAN Tempo cruise",1,"min",0,4],
  235:["CAN Nível óleo",1,"",0,1],282:["CAN Códigos DTC",1,"",0,0],325:["VIN",1,"",0,0],
+ // OBD II (FMC003 e outros OBD) — IDs conferidos com os valores do Configurator na Hilux
+ 30:["OBD Qtde falhas (DTC)",1,"",0,1],31:["OBD Carga do motor",1,"%",0,1],32:["OBD Temp. arrefecimento",1,"°C",1,1],33:["OBD Short fuel trim",1,"%",1,1],
+ 34:["OBD Pressão combustível",1,"kPa",0,2],35:["OBD Intake MAP",1,"kPa",0,1],36:["OBD RPM motor",1,"rpm",0,2],37:["OBD Velocidade",1,"km/h",0,1],
+ 38:["OBD Avanço ignição",1,"°",1,1],39:["OBD Temp. ar admissão",1,"°C",1,1],40:["OBD MAF",0.01,"g/s",0,2],41:["OBD Posição borboleta",1,"%",0,1],
+ 42:["OBD Tempo desde partida",1,"s",0,2],43:["OBD Distância c/ luz MIL",1,"km",0,2],48:["OBD Nível combustível",1,"%",0,1],
+ 49:["OBD Distância desde limpar códigos",1,"km",0,2],53:["OBD Temp. ambiente",1,"°C",1,1],54:["OBD Tempo c/ luz MIL",1,"min",0,2],
+ 55:["OBD Tempo desde limpar códigos",1,"min",0,2],59:["OBD Avanço injeção",0.01,"°",1,2],60:["OBD Consumo",0.01,"l/h",0,2],
+ 256:["VIN",1,"",0,0],281:["Códigos de falha (DTC)",1,"",0,0],389:["OEM Hodômetro total",1,"km",0,4],390:["OEM Nível combustível",0.1,"l",0,4],
+ 391:["OEM Autonomia",1,"km",0,4],759:["OBD Tipo de combustível",1,"",0,1],387:["Coordenada ISO6709",1,"",0,0],303:["Movimento instantâneo",1,"",0,1],
+ 383:["Calibração acelerômetro",1,"",0,1],449:["Contador de ignição",1,"",0,4],
  // eventos
  250:["Viagem (trip)",1,"",0,1],251:["Marcha lenta",1,"",0,1],252:["Desconectado da bateria",1,"",0,1],253:["Condução brusca (tipo)",1,"",0,1],
  254:["Condução brusca (valor)",0.01,"G",0,1],243:["Duração do evento brusco",1,"ms",0,2],255:["Excesso de velocidade",1,"km/h",0,1],246:["Reboque",1,"",0,1],
- 247:["Colisão",1,"",0,1],248:["Imobilizador",1,"",0,1],175:["Auto geofence",1,"",0,1],236:["Alarme",1,"",0,1],283:["Estado de condução",1,"",0,1],391:["Modo privado",1,"",0,1],
+ 247:["Colisão",1,"",0,1],248:["Imobilizador",1,"",0,1],175:["Auto geofence",1,"",0,1],236:["Alarme",1,"",0,1],283:["Estado de condução",1,"",0,1],
  317:["Contador de colisões",1,"",0,1],249:["Jamming",1,"",0,1]
 };
 const TXT={ // valores com significado
  239:{0:"Desligada",1:"Ligada"},240:{0:"Parado",1:"Em movimento"},69:{0:"GNSS desligado",1:"GNSS ligado c/ posição",2:"GNSS ligado sem posição",3:"GNSS em sleep"},
  200:{0:"Sem sleep",1:"GPS sleep",2:"Deep sleep",3:"Online sleep",4:"Ultra sleep"},80:{0:"Casa / parado",1:"Casa / andando",2:"Roaming / parado",3:"Roaming / andando",4:"Desconhecida / parado",5:"Desconhecida / andando"},
- 237:{0:"3G",1:"GSM",2:"4G LTE",3:"LTE Cat M1",4:"NB-IoT",99:"Desconhecida"},253:{1:"Aceleração brusca",2:"Frenagem brusca",3:"Curva brusca"},
+ 759:{1:"Gasolina",2:"Metanol",3:"Etanol",4:"Diesel",5:"GLP",6:"GNV",8:"Elétrico",9:"Bicombustível gasolina"},237:{0:"3G",1:"GSM",2:"4G LTE",3:"LTE Cat M1",4:"NB-IoT",99:"Desconhecida"},253:{1:"Aceleração brusca",2:"Frenagem brusca",3:"Curva brusca"},
  250:{0:"Fim da viagem",1:"Início da viagem"},251:{0:"Saiu da marcha lenta",1:"Entrou em marcha lenta"},252:{0:"Na bateria do carro",1:"Desconectado"},
  246:{0:"Normal",1:"Reboque detectado"},247:{1:"Colisão real",2:"Limite (calibrando)"},248:{0:"Normal",1:"Imobilizado"},1:{0:"Desligada",1:"Ligada"},2:{0:"Desligada",1:"Ligada"},3:{0:"Desligada",1:"Ligada"},
  179:{0:"Desligada",1:"Ligada"},180:{0:"Desligada",1:"Ligada"},263:{0:"Desligado",1:"Ligado sem conexão",2:"Conectado (sem)",3:"Conectado",4:"Desconectado"}
@@ -176,7 +186,7 @@ function hexAscii(h){h=String(h).replace(/^0x/,"");let s="";for(let i=0;i<h.leng
 function valor(id,v){ // {txt, n (número já convertido ou null), un}
   id=+id;const d=IO[id];
   if(typeof v==="string"&&v.startsWith("0x")){
-    if(id===325)return{txt:hexAscii(v)||v,n:null};
+    if(id===325||id===256||id===387)return{txt:hexAscii(v)||v,n:null};
     if(id===11||id===14){try{return{txt:BigInt(v).toString(),n:null}}catch(e){}}
     if(id===78||id===207||id===238){return{txt:v==="0x0000000000000000"?"(nenhum)":v.slice(2).toUpperCase(),n:null}}
     return{txt:v,n:null};
@@ -258,7 +268,7 @@ function vGeral(){
   const on=min!=null&&min<=ONLINE_MIN;
   const ign=ult(239),vel=d.vel,volt=ult(66);
   const c=(t,v,s,cl)=>`<div class="card ${cl||""}"><span>${t}</span><b>${v}</b>${s?`<small>${s}</small>`:""}</div>`;
-  const opc=[[85,"RPM"],[81,"Velocidade CAN"],[84,"Combustível"],[89,"Combustível %"],[115,"Temp. motor"],[87,"Hodômetro CAN"],[102,"Horas motor"],[83,"Combustível consumido"],[110,"Consumo instant."],[16,"Odômetro (GPS)"],[21,"Sinal GSM"],[237,"Rede"],[113,"Bateria interna"],[67,"Tensão bateria interna"]];
+  const opc=[[36,"RPM (OBD)"],[37,"Velocidade OBD"],[32,"Temp. motor (OBD)"],[48,"Combustível % (OBD)"],[390,"Combustível (OEM)"],[391,"Autonomia"],[389,"Hodômetro do painel"],[30,"Falhas (DTC)"],[256,"VIN"],[85,"RPM"],[81,"Velocidade CAN"],[84,"Combustível"],[89,"Combustível %"],[115,"Temp. motor"],[87,"Hodômetro CAN"],[102,"Horas motor"],[83,"Combustível consumido"],[110,"Consumo instant."],[16,"Odômetro (GPS)"],[21,"Sinal GSM"],[237,"Rede"],[113,"Bateria interna"],[67,"Tensão bateria interna"]];
   let h=`<div class="flex" style="justify-content:space-between"><h2>${esc(d.nome||"Equipamento")} <span class="sub">IMEI ${esc(d.imei)}</span></h2>
     <button class="btn sm" id="bNome">Dar nome</button></div>
   <div class="cards">
@@ -269,8 +279,12 @@ function vGeral(){
    ${c("Satélites",d.sats??"—",(ult(69)||{}).txt||"",d.sats>=4?"ok":"warn")}
    ${opc.filter(([k])=>ULT[k]).map(([k,t])=>c(t,valor(k,ULT[k].v).txt,"às "+hm(ULT[k].ts))).join("")}
   </div>`;
-  const temCan=Object.keys(ULT).some(k=>(+k>=81&&+k<=189)||+k===325);
-  h+=`<p class="sub">${temCan?"✅ O equipamento está mandando dados da rede CAN.":"ℹ️ Ainda não chegou nenhum dado da rede CAN (RPM, combustível, hodômetro do painel…). Isso depende do carro, do programa CAN configurado no FMC150 e dos IOs CAN ligados no Configurator."}
+  const ehVeic=k=>(+k>=30&&+k<=60)||(+k>=81&&+k<=189)||[256,281,325,389,390,391,759].includes(+k);
+  const todos=Object.keys(ULT).sort((a,b)=>a-b);
+  const bloco=(tit,ks)=>ks.length?`<h2>${tit} <span class="sub">(${ks.length})</span></h2><div class="cards">${ks.map(k=>c((IO[k]?IO[k][0]:"IO "+k)+" · "+k,esc(valor(k,ULT[k].v).txt),"às "+hm(ULT[k].ts))).join("")}</div>`:"";
+  h+=bloco("Todos os dados do veículo (OBD / CAN)",todos.filter(ehVeic))+bloco("Todos os dados do rastreador",todos.filter(k=>!ehVeic(k)));
+  const temCan=Object.keys(ULT).some(k=>(+k>=81&&+k<=189)||(+k>=30&&+k<=60)||[256,325,389,390,391,759].includes(+k));
+  h+=`<p class="sub">${temCan?"✅ O equipamento está mandando dados do veículo (CAN/OBD).":"ℹ️ Ainda não chegou nenhum dado da rede CAN/OBD (RPM, combustível, hodômetro do painel…). Isso depende do carro, do programa CAN configurado no FMC150 e dos IOs CAN ligados no Configurator."}
    Registros no período: <b>${HIST.length}</b> · total recebido: <b>${num(d.total_registros)}</b> · IP de origem: ${esc(d.ultimo_ip||"—")}</p>`;
   const evs=HIST.filter(r=>r.evento&&r.evento!==0&&![239,240].includes(r.evento)).slice(-15).reverse();
   h+=`<h2>Últimos eventos do período</h2>`+(evs.length?`<div class="tbl"><table><tr><th>Hora</th><th>Evento</th><th>Valor</th><th>Vel.</th></tr>${evs.map(r=>`<tr><td>${dh(r.ts)}</td><td>${esc(NOME_EV(r.evento))}</td><td>${r.io&&r.io[r.evento]!=null?esc(valor(r.evento,r.io[r.evento]).txt):""}</td><td>${r.vel??""} km/h</td></tr>`).join("")}</table></div>`:`<p class="sub">Nenhum evento além de ignição/movimento no período.</p>`);
@@ -316,6 +330,7 @@ function calcular(){
   }
   const delta=(id,mult)=>{const v=R.map(r=>r.io&&r.io[id]).filter(x=>typeof x==="number"&&x>0);return v.length>1?(v[v.length-1]-v[0])*mult:null};
   let km=delta(87,0.001);if(km!=null&&km>=0){t.km=km;t.kmFonte="hodômetro da rede CAN"}
+  if(t.km==null){km=delta(389,1);if(km!=null&&km>0){t.km=km;t.kmFonte="hodômetro do painel (OEM)"}}
   if(t.km==null){km=delta(16,0.001);if(km!=null&&km>=0){t.km=km;t.kmFonte="odômetro do rastreador"}}
   if(t.km==null){let s=0;for(let i=1;i<R.length;i++){const a=R[i-1],b=R[i];if(a.lat&&b.lat&&a.sats>=4&&b.sats>=4&&(new Date(b.ts)-new Date(a.ts))/6e4<=GAP_LIGADO_MIN)s+=hav(a,b)}t.km=s;t.kmFonte="soma dos pontos de GPS (aproximado)"}
   const c=delta(83,0.1);if(c!=null&&c>=0)t.comb=c;
@@ -364,7 +379,7 @@ function grafico(tit,pts,un,cor){
    <path d="${d}" fill="none" stroke="${cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>`;
 }
 function vGraficos(){
-  const g=[["Velocidade GPS","vel","km/h","#2563eb"],["RPM (CAN)",85,"rpm","#7c3aed"],["Velocidade CAN",81,"km/h","#0891b2"],["Tensão do veículo",66,"V","#ea580c"],["Nível de combustível (CAN)",84,"l","#16a34a"],["Nível de combustível % (CAN)",89,"%","#16a34a"],["Temperatura do motor (CAN)",115,"°C","#dc2626"],["Carga do motor (CAN)",114,"%","#ca8a04"],["Pedal do acelerador (CAN)",82,"%","#9333ea"],["Sinal GSM",21,"","#64748b"]];
+  const g=[["Velocidade GPS","vel","km/h","#2563eb"],["RPM (OBD)",36,"rpm","#7c3aed"],["Temperatura do motor (OBD)",32,"°C","#dc2626"],["Combustível % (OBD)",48,"%","#16a34a"],["Carga do motor (OBD)",31,"%","#ca8a04"],["RPM (CAN)",85,"rpm","#7c3aed"],["Velocidade CAN",81,"km/h","#0891b2"],["Tensão do veículo",66,"V","#ea580c"],["Nível de combustível (CAN)",84,"l","#16a34a"],["Nível de combustível % (CAN)",89,"%","#16a34a"],["Temperatura do motor (CAN)",115,"°C","#dc2626"],["Carga do motor (CAN)",114,"%","#ca8a04"],["Pedal do acelerador (CAN)",82,"%","#9333ea"],["Sinal GSM",21,"","#64748b"]];
   const h=g.map(([t,id,u,c])=>grafico(t,serie(id),u,c)).join("");
   $("a-graficos").innerHTML=h||`<div class="vazio">Sem dados suficientes no período para gráficos.</div>`;
 }
