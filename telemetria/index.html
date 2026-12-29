@@ -485,8 +485,13 @@ function vGeral(){
 function pontosMapa(){ // resumo por minuto antes do detalhe + detalhe segundo a segundo
   const ini=HIST.length?HIST[0].ts:null;
   const a=RESUMO.filter(m=>m.lat&&(!ini||m.minuto<ini)).map(m=>({ts:m.minuto,lat:m.lat,lon:m.lon,vel:m.vel_max,sats:9}));
-  return a.concat(HIST.filter(r=>r.lat&&r.lon&&r.sats>=3));
+  return limparPts(a.concat(HIST.filter(r=>r.lat&&r.lon&&r.sats>=3)));
 }
+// ordena por horário (o rastreador manda atrasado o que ficou guardado sem sinal), tira repetidos e pontos impossíveis (> 160 km/h entre dois pontos)
+function limparPts(P){P=P.slice().sort((a,b)=>new Date(a.ts)-new Date(b.ts));const o=[];let ult=null;
+  for(const p of P){if(ult&&p.ts===ult.ts)continue;
+    if(ult){const dt=Math.max(1,(new Date(p.ts)-new Date(ult.ts))/1e3),d=distM(ult,p);if(d>300&&d/dt*3.6>160)continue}
+    o.push(p);ult=p}return o}
 // Ícone do carro: Hilux 3D (renderizada em 16 direções, telemetria/carro/h0..h15.webp) + aura pela situação
 function situacao(d){const io=d.io||{},ign=io[239]!=null?+io[239]:(ULT[239]?+ULT[239].v:null),seg=d.ultimo_contato?(Date.now()-new Date(d.ultimo_contato))/1e3:1e9;
   if(seg>600)return"sinal";if(ign===0)return"desl";if(d.vel>=3)return"mov";
@@ -525,7 +530,7 @@ const DET_VIAG={},ESTRADA={};let EST_FILA=0,EST_TIMER=null;
 function distM(a,b){const R=6371e3,r=Math.PI/180,x=(b.lon-a.lon)*r*Math.cos((a.lat+b.lat)/2*r),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*R}
 async function detalheViagem(v){DET_VIAG[v.id]=null;
   try{const r=await rpc("tlt_historico",{p_token:TOKEN,p_imei:IMEI,p_de:new Date(v.iniT-6e4).toISOString(),p_ate:new Date(v.fimT+6e4).toISOString()})||[];
-    DET_VIAG[v.id]=r.filter(x=>x.lat&&x.lon&&x.sats>=3)}catch(e){DET_VIAG[v.id]=null}
+    DET_VIAG[v.id]=limparPts(r.filter(x=>x.lat&&x.lon&&x.sats>=3))}catch(e){DET_VIAG[v.id]=null}
   if(VIAG_SEL===v.id&&ABA==="mapa")vMapa(true)}
 const chaveEst=(a,b)=>[a.lat,a.lon,b.lat,b.lon].map(x=>(+x).toFixed(5)).join(",");
 async function pedirEstrada(a,b){const k=chaveEst(a,b);ESTRADA[k]=null;if(EST_FILA>40)return;EST_FILA++;
@@ -553,7 +558,7 @@ function vMapa(silencioso){
     if((new Date(b.ts)-new Date(a.ts))/6e4>GAP_LIGADO_MIN*3){fecha();run=null;continue}
     const c=cor(b.vel);if(c!==runCor||!run){fecha();run=[[a.lat,a.lon]];runCor=c}
     if(distM(a,b)>150){const k=chaveEst(a,b),e=ESTRADA[k];if(e===undefined)pedirEstrada(a,b);
-      if(e)for(const q of e)run.push(q);else{fecha();L.polyline([[a.lat,a.lon],[b.lat,b.lon]],{color:runCor,weight:3,opacity:.7,dashArray:"6 8"}).addTo(CAM);run=[[b.lat,b.lon]];continue}}
+      if(e)for(const q of e)run.push(q);else if(distM(a,b)>400){fecha();run=[[b.lat,b.lon]];continue}}
     run.push([b.lat,b.lon]);}
   fecha();
   for(const r of HIST.filter(r=>r.lat&&[253,255,247,246,252,236].includes(r.evento)))
@@ -563,7 +568,7 @@ function vMapa(silencioso){
     if(vs&&pts.length>1&&!silencioso){MAPA.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[40,40]})}
     else if(!silencioso){if(pts.length>1)MAPA.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[30,30]});else MAPA.setView([d.lat,d.lon],15)}
     else if(ls.get("tf_tlt_seguir"))MAPA.panTo([d.lat,d.lon]);}
-  $("mapaInfo").innerHTML=`<label><input type="checkbox" id="cSeguir" ${ls.get("tf_tlt_seguir")?"checked":""}> seguir o carro</label> · ${num(pts.length)} pontos · cor = velocidade: <span style="color:#64748b">■ parado</span> <span style="color:#16a34a">■ até 40</span> <span style="color:#ca8a04">■ 40–60</span> <span style="color:#ea580c">■ 60–80</span> <span style="color:#dc2626">■ acima de 80</span> · ● vermelho = evento · tracejado = sem ponto do GPS nesse trecho`;
+  $("mapaInfo").innerHTML=`<label><input type="checkbox" id="cSeguir" ${ls.get("tf_tlt_seguir")?"checked":""}> seguir o carro</label> · ${num(pts.length)} pontos · cor = velocidade: <span style="color:#64748b">■ parado</span> <span style="color:#16a34a">■ até 40</span> <span style="color:#ca8a04">■ 40–60</span> <span style="color:#ea580c">■ 60–80</span> <span style="color:#dc2626">■ acima de 80</span> · ● vermelho = evento`;
   $("cSeguir").onchange=e=>ls.set("tf_tlt_seguir",e.target.checked);
 }
 
