@@ -12,3 +12,11 @@ s.on('data', d => {
   if (etapa < pac.length) s.write(Buffer.from(pac[etapa++], 'hex')); else s.end();
 });
 s.on('close', () => console.log('fim'));
+// UDP:  node simulador.js host porta udp
+if (process.argv[4] === 'udp') {
+  const dg = require('dgram').createSocket('udp4');
+  const im = Buffer.from(imei), corpo = Buffer.from(pac[0], 'hex').subarray(8, -4);
+  const h = Buffer.alloc(8); h.writeUInt16BE(6 + im.length + corpo.length, 0); h.writeUInt16BE(0xCAFE, 2); h[4] = 1; h[5] = 7; h.writeUInt16BE(im.length, 6);
+  dg.on('message', m => { console.log('UDP resposta', m.toString('hex')); dg.close(); });
+  dg.send(Buffer.concat([h, im, corpo]), porta, host);
+}

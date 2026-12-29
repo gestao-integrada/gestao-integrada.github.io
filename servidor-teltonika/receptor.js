@@ -8,6 +8,7 @@
 //       o equipamento guarda na memória dele e manda de novo (não perde dado).
 'use strict';
 const net = require('net');
+const dgram = require('dgram');
 const fs = require('fs');
 const path = require('path');
 
@@ -157,4 +158,24 @@ const servidor = net.createServer(sock => {
 function u32(n) { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; }
 
 servidor.listen(PORTA, () => log(`Receptor Teltonika escutando TCP ${PORTA}` + (SEM_BANCO ? ' (SEM_BANCO=1, só mostra)' : '')));
+
+// ---------- servidor UDP (mesmo número de porta) ----------
+// Pacote UDP Teltonika: [2 tam][2 id pacote][1 = 0x01][1 id AVL][2 tam IMEI][IMEI][codec…N] (sem CRC)
+// Resposta: [00 05][2 id pacote][01][1 id AVL][1 qtde aceita]
+const udp = dgram.createSocket('udp4');
+udp.on('message', async (msg, rinfo) => {
+  try {
+    if (msg.length < 10) return;
+    const idPac = msg.readUInt16BE(2), idAvl = msg[5], tImei = msg.readUInt16BE(6);
+    const imei = msg.subarray(8, 8 + tImei).toString('ascii');
+    if (!/^\d{15,17}$/.test(imei)) { log(rinfo.address, 'UDP IMEI inválido'); return; }
+    const dados = msg.subarray(8 + tImei);
+    const d = decodificarAVL(dados);
+    const n = await gravar(imei, rinfo.address, d.codec, msg.toString('hex'), d.regs);
+    const r = Buffer.alloc(7); r.writeUInt16BE(5, 0); r.writeUInt16BE(idPac, 2); r[4] = 1; r[5] = idAvl; r[6] = d.regs.length;
+    udp.send(r, rinfo.port, rinfo.address);
+    log(imei, `UDP codec ${d.codec}: ${d.regs.length} registro(s), ${n} novo(s)`);
+  } catch (e) { log(rinfo.address, 'UDP falhou (sem ACK, equipamento reenvia):', e.message); }
+});
+udp.bind(PORTA, () => log(`Receptor Teltonika escutando UDP ${PORTA}`));
 module.exports = { decodificarAVL, crc16 };
