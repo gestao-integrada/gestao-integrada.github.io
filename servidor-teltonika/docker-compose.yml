@@ -1,0 +1,10 @@
+services:
+  receptor-teltonika:
+    build: .
+    container_name: receptor-teltonika
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "5027:5027"        # TCP que o FMC150 usa (abrir no firewall da VM)
+    logging:
+      options: { max-size: "5m", max-file: "3" }

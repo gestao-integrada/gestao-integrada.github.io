@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Telemetria Teltonika · Gestão Integrada</title>
+<meta name="theme-color" content="#16324f">
+<link rel="stylesheet" href="../rota/leaflet.css">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e4e8f0;--brand:#2563eb;--ok:#16a34a;--warn:#ea580c;--bad:#dc2626;--off:#64748b;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+.btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-weight:600;font-size:13px}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.sm{padding:3px 8px;font-size:12px}
+#vLogin{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}
+#vLogin form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;width:100%;max-width:340px}
+#vLogin h1{font-size:19px;margin:0 0 4px}#vLogin p{color:var(--mut);margin:0 0 14px;font-size:13px}
+#vLogin input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:10px}
+.msg{font-size:13px;color:var(--mut);margin-top:8px}.msg.err{color:var(--bad)}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#16324f;color:#fff;flex-wrap:wrap;position:sticky;top:0;z-index:1000}
+header h1{font-size:16px;margin:0;margin-right:auto}
+header select,header input{border-radius:8px;border:0;padding:5px 8px;color:var(--ink)}
+header .btn{color:var(--ink)}
+header label{font-size:12px;display:flex;align-items:center;gap:4px}
+nav{display:flex;gap:4px;padding:8px 12px 0;flex-wrap:wrap}
+nav button{border:1px solid var(--line);border-bottom:0;background:#e9edf5;border-radius:8px 8px 0 0;padding:6px 12px;font-weight:600;font-size:13px}
+nav button.on{background:var(--card)}
+main{background:var(--card);margin:0 12px 16px;border:1px solid var(--line);border-radius:0 10px 10px 10px;padding:12px;min-height:60vh}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.card{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff}
+.card span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.02em}
+.card b{font-size:20px;line-height:1.2}
+.card small{display:block;color:var(--mut);font-size:11px}
+.card.ok{border-left:4px solid var(--ok)}.card.warn{border-left:4px solid var(--warn)}.card.bad{border-left:4px solid var(--bad)}.card.off{border-left:4px solid var(--off)}
+h2{font-size:15px;margin:16px 0 8px}
+h2:first-child{margin-top:0}
+.sub{color:var(--mut);font-size:12px}
+#mapa{height:62vh;border-radius:10px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
+.tbl{max-height:65vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;word-break:break-all}
+.chart{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:10px}
+.chart h3{margin:0 0 4px;font-size:13px}
+.chart svg{width:100%;height:150px;display:block}
+.vazio{padding:30px;text-align:center;color:var(--mut)}
+.barra{display:flex;height:22px;border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:6px 0}
+.barra div{height:100%}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.tag{display:inline-block;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;color:#fff}
+.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div id="vLogin" class="hidden">
+  <form id="fLogin">
+    <h1>Telemetria Teltonika</h1>
+    <p>Mesma senha do BI / Central.</p>
+    <input id="lSenha" type="password" placeholder="Senha" autocomplete="current-password" required>
+    <button class="btn p" style="width:100%">Entrar</button>
+    <div id="lMsg" class="msg"></div>
+  </form>
+</div>
+
+<div id="vApp" class="hidden">
+  <header>
+    <h1>📡 Telemetria Teltonika <span id="hSub" class="sub" style="color:#cbd5e1"></span></h1>
+    <select id="sDev" title="Equipamento"></select>
+    <select id="sPer"><option value="hoje">Hoje</option><option value="24">Últimas 24 h</option><option value="ontem">Ontem</option><option value="7d">Últimos 7 dias</option><option value="dia">Escolher dia…</option></select>
+    <input id="iDia" type="date" class="hidden">
+    <label><input id="cVivo" type="checkbox" checked> ao vivo (10 s)</label>
+    <button class="btn sm" id="bAtual">Atualizar</button>
+    <button class="btn sm" id="bSair">Sair</button>
+  </header>
+  <nav id="abas">
+    <button data-a="geral" class="on">Visão geral</button>
+    <button data-a="mapa">Mapa</button>
+    <button data-a="gerencia">Gerência</button>
+    <button data-a="graficos">Gráficos</button>
+    <button data-a="dados">Todos os dados</button>
+    <button data-a="registros">Registros</button>
+    <button data-a="brutos">Pacotes brutos</button>
+  </nav>
+  <main>
+    <section id="a-geral"></section>
+    <section id="a-mapa" class="hidden"><div class="flex" style="margin-bottom:6px"><span class="sub" id="mapaInfo"></span></div><div id="mapa"></div></section>
+    <section id="a-gerencia" class="hidden"></section>
+    <section id="a-graficos" class="hidden"></section>
+    <section id="a-dados" class="hidden"></section>
+    <section id="a-registros" class="hidden"></section>
+    <section id="a-brutos" class="hidden"></section>
+  </main>
+</div>
+
+<script src="../rota/leaflet.js"></script>
+<script>
+const SB_URL="https://orhuxmsrdnugpogvtnbg.supabase.co";
+const SB_KEY="sb_publishable_Hu4Ns0jDTesWzDmVseAl_Q_ubCJa5wL";
+const MAPTILER_KEY="G2MUHW7Q8hatR3VYbHUz";
+const K_SESS="tf_bi", K_CENTRAL="tf_sessao", K_SOL="tf_solicitacoes";
+const TZ="America/Belem";
+// limites p/ não inventar estado em buraco de dados:
+const GAP_LIGADO_MIN=5;    // ignição ligada: o FMC150 manda a cada poucos segundos/minutos; buraco maior = "sem dados"
+const GAP_DESLIGADO_MIN=70;// ignição desligada: manda de hora em hora por padrão (período "On Stop"); maior que isso = "sem dados"
+const ONLINE_MIN=3;        // último contato até 3 min = online
+
+/* ---------- dicionário de IO (wiki Teltonika FMC150 "Data Sending Parameters ID") ----------
+   [nome, multiplicador, unidade, sinal(true = número com sinal), bytes] — ID fora daqui aparece como "IO n" */
+const IO={
+ 239:["Ignição",1,"",0,1],240:["Movimento",1,"",0,1],80:["Modo de dados",1,"",0,1],21:["Sinal GSM (0–5)",1,"",0,1],200:["Modo sleep",1,"",0,1],
+ 69:["Status GNSS",1,"",0,1],181:["GNSS PDOP",0.1,"",0,2],182:["GNSS HDOP",0.1,"",0,2],66:["Tensão externa",0.001,"V",0,2],24:["Velocidade (GNSS)",1,"km/h",0,2],
+ 205:["GSM Cell ID",1,"",0,2],206:["GSM Area Code",1,"",0,2],67:["Tensão bateria interna",0.001,"V",0,2],68:["Corrente bateria",0.001,"A",0,2],
+ 241:["Operadora (MCC/MNC)",1,"",0,4],199:["Odômetro da viagem",1,"m",0,4],16:["Odômetro total",0.001,"km",0,4],
+ 1:["Entrada digital 1",1,"",0,1],2:["Entrada digital 2",1,"",0,1],3:["Entrada digital 3",1,"",0,1],9:["Entrada analógica 1",0.001,"V",0,2],6:["Entrada analógica 2",0.001,"V",0,2],
+ 179:["Saída digital 1",1,"",0,1],180:["Saída digital 2",1,"",0,1],12:["Combustível usado (GPS)",0.001,"l",0,4],13:["Consumo (GPS)",0.01,"l/100km",0,2],
+ 17:["Acelerômetro X",1,"mG",1,2],18:["Acelerômetro Y",1,"mG",1,2],19:["Acelerômetro Z",1,"mG",1,2],11:["ICCID 1",1,"",0,8],14:["ICCID 2",1,"",0,8],10:["Status SD",1,"",0,1],
+ 72:["Temperatura Dallas 1",0.1,"°C",1,4],73:["Temperatura Dallas 2",0.1,"°C",1,4],74:["Temperatura Dallas 3",0.1,"°C",1,4],75:["Temperatura Dallas 4",0.1,"°C",1,4],
+ 78:["iButton",1,"",0,8],207:["RFID",1,"",0,8],238:["User ID",1,"",0,8],237:["Tipo de rede",1,"",0,1],4:["Contador pulsos DIN1",1,"",0,4],5:["Contador pulsos DIN2",1,"",0,4],263:["Status Bluetooth",1,"",0,1],
+ 201:["LLS 1 nível",1,"",0,2],202:["LLS 1 temperatura",1,"°C",1,1],203:["LLS 2 nível",1,"",0,2],204:["LLS 2 temperatura",1,"°C",1,1],
+ 15:["Eco score",0.01,"",0,2],113:["Bateria interna",1,"%",0,1],
+ // CAN (leitor CAN integrado do FMC150)
+ 81:["CAN Velocidade",1,"km/h",0,1],82:["CAN Pedal acelerador",1,"%",0,1],83:["CAN Combustível consumido",0.1,"l",0,4],84:["CAN Nível combustível",0.1,"l",0,2],
+ 85:["CAN RPM motor",1,"rpm",0,2],87:["CAN Hodômetro total",0.001,"km",0,4],89:["CAN Nível combustível",1,"%",0,1],90:["CAN Portas",1,"",0,2],100:["CAN Programa",1,"",0,4],
+ 101:["CAN Module ID",1,"",0,8],102:["CAN Horas motor",1,"min",0,4],103:["CAN Horas motor (contado)",1,"min",0,4],105:["CAN Hodômetro (contado)",0.001,"km",0,4],
+ 107:["CAN Combustível consumido (contado)",0.1,"l",0,4],110:["CAN Consumo instantâneo",0.1,"l/h",0,2],111:["CAN AdBlue",1,"%",0,1],112:["CAN AdBlue",0.1,"l",0,2],
+ 114:["CAN Carga do motor",1,"%",0,1],115:["CAN Temperatura motor",0.1,"°C",1,2],118:["CAN Carga eixo 1",1,"kg",0,2],119:["CAN Carga eixo 2",1,"kg",0,2],
+ 123:["CAN Flags de controle",1,"",0,4],132:["CAN Flags de segurança",1,"",0,8],151:["CAN Temp. bateria",0.1,"°C",1,2],152:["CAN Nível bateria",1,"%",0,1],
+ 160:["CAN Qtde falhas DTC",1,"",0,1],168:["CAN Tensão bateria",1,"V",0,2],187:["CAN Peso carga",1,"kg",0,4],189:["CAN Tempo cruise",1,"min",0,4],
+ 235:["CAN Nível óleo",1,"",0,1],282:["CAN Códigos DTC",1,"",0,0],325:["VIN",1,"",0,0],
+ // eventos
+ 250:["Viagem (trip)",1,"",0,1],251:["Marcha lenta",1,"",0,1],252:["Desconectado da bateria",1,"",0,1],253:["Condução brusca (tipo)",1,"",0,1],
+ 254:["Condução brusca (valor)",0.01,"G",0,1],243:["Duração do evento brusco",1,"ms",0,2],255:["Excesso de velocidade",1,"km/h",0,1],246:["Reboque",1,"",0,1],
+ 247:["Colisão",1,"",0,1],248:["Imobilizador",1,"",0,1],175:["Auto geofence",1,"",0,1],236:["Alarme",1,"",0,1],283:["Estado de condução",1,"",0,1],391:["Modo privado",1,"",0,1],
+ 317:["Contador de colisões",1,"",0,1],249:["Jamming",1,"",0,1]
+};
+const TXT={ // valores com significado
+ 239:{0:"Desligada",1:"Ligada"},240:{0:"Parado",1:"Em movimento"},69:{0:"GNSS desligado",1:"GNSS ligado c/ posição",2:"GNSS ligado sem posição",3:"GNSS em sleep"},
+ 200:{0:"Sem sleep",1:"GPS sleep",2:"Deep sleep",3:"Online sleep",4:"Ultra sleep"},80:{0:"Casa / parado",1:"Casa / andando",2:"Roaming / parado",3:"Roaming / andando",4:"Desconhecida / parado",5:"Desconhecida / andando"},
+ 237:{0:"3G",1:"GSM",2:"4G LTE",3:"LTE Cat M1",4:"NB-IoT",99:"Desconhecida"},253:{1:"Aceleração brusca",2:"Frenagem brusca",3:"Curva brusca"},
+ 250:{0:"Fim da viagem",1:"Início da viagem"},251:{0:"Saiu da marcha lenta",1:"Entrou em marcha lenta"},252:{0:"Na bateria do carro",1:"Desconectado"},
+ 246:{0:"Normal",1:"Reboque detectado"},247:{1:"Colisão real",2:"Limite (calibrando)"},248:{0:"Normal",1:"Imobilizado"},1:{0:"Desligada",1:"Ligada"},2:{0:"Desligada",1:"Ligada"},3:{0:"Desligada",1:"Ligada"},
+ 179:{0:"Desligada",1:"Ligada"},180:{0:"Desligada",1:"Ligada"},263:{0:"Desligado",1:"Ligado sem conexão",2:"Conectado (sem)",3:"Conectado",4:"Desconectado"}
+};
+const NOME_EV=id=>id==0?"Periódico":(IO[id]?IO[id][0]:"IO "+id);
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get:k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const dh=s=>s?new Date(s).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:TZ}):"—";
+const hm=s=>s?new Date(s).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:TZ}):"—";
+const dur=min=>{if(min==null||isNaN(min))return"—";min=Math.round(min);return min<60?min+" min":Math.floor(min/60)+" h "+String(min%60).padStart(2,"0")+" min"};
+const num=(v,d=0)=>v==null||isNaN(v)?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:d,minimumFractionDigits:0});
+let TOKEN=null,DEVS=[],IMEI=null,HIST=[],ULT={},ABA="geral",MAPA=null,CAM=null,TIMER=null,CARREGANDO=false;
+
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const m=(j&&(j.message||j.hint))||t||("Erro "+r.status);if(/sessao/.test(m)){ls.del(K_SESS);mostrarLogin();throw new Error("Sessão expirada, entre de novo.")}throw new Error(m)}
+  return j;
+}
+
+/* ---------- valores ---------- */
+function bruto2num(id,v){ // aplica sinal conforme o tamanho
+  if(typeof v!=="number")return v;
+  const d=IO[id];if(!d||!d[3])return v;
+  const bits=d[4]*8;if(!bits||bits>32)return v;
+  return v>=2**(bits-1)?v-2**bits:v;
+}
+function hexAscii(h){h=String(h).replace(/^0x/,"");let s="";for(let i=0;i<h.length;i+=2){const c=parseInt(h.substr(i,2),16);if(c>=32&&c<127)s+=String.fromCharCode(c)}return s}
+function valor(id,v){ // {txt, n (número já convertido ou null), un}
+  id=+id;const d=IO[id];
+  if(typeof v==="string"&&v.startsWith("0x")){
+    if(id===325)return{txt:hexAscii(v)||v,n:null};
+    if(id===11||id===14){try{return{txt:BigInt(v).toString(),n:null}}catch(e){}}
+    if(id===78||id===207||id===238){return{txt:v==="0x0000000000000000"?"(nenhum)":v.slice(2).toUpperCase(),n:null}}
+    return{txt:v,n:null};
+  }
+  const x=bruto2num(id,v);
+  if(TXT[id]&&TXT[id][x]!=null)return{txt:TXT[id][x],n:x};
+  if(id===241){const s=String(x);return{txt:s.slice(0,3)+"/"+s.slice(3)+(s.startsWith("724")?" (Brasil)":""),n:x}}
+  const n=d?x*d[1]:x;const casas=d&&d[1]<1?Math.round(-Math.log10(d[1])):0;
+  return{txt:num(n,casas)+(d&&d[2]?" "+d[2]:""),n};
+}
+const V=(r,id)=>{if(!r||!r.io||r.io[id]==null)return null;const x=valor(id,r.io[id]);return x.n};
+
+/* ---------- login ---------- */
+async function iniciar(){
+  const cand=[ls.get(K_SESS),ls.get(K_CENTRAL),ls.get(K_SOL)].filter(s=>s&&s.token);
+  for(const s of cand){try{const q=await rpc("bi_sessao",{p_token:s.token});if(q&&!q.erro){entrar(s.token);return}}catch(e){}}
+  mostrarLogin();
+}
+function mostrarLogin(){clearInterval(TIMER);$("vApp").classList.add("hidden");$("vLogin").classList.remove("hidden");$("lSenha").focus()}
+$("fLogin").onsubmit=async e=>{e.preventDefault();$("lMsg").textContent="Entrando…";$("lMsg").className="msg";
+  try{const r=await rpc("bi_entrar",{p_senha:$("lSenha").value});
+    if(r.erro){$("lMsg").textContent=r.erro;$("lMsg").className="msg err";return}
+    ls.set(K_SESS,{token:r.token,nome:r.nome});entrar(r.token);
+  }catch(err){$("lMsg").textContent="Erro: "+err.message;$("lMsg").className="msg err"}};
+$("bSair").onclick=async()=>{try{await rpc("bi_sair",{p_token:TOKEN})}catch(e){}ls.del(K_SESS);location.reload()};
+
+function entrar(tk){
+  TOKEN=tk;$("vLogin").classList.add("hidden");$("vApp").classList.remove("hidden");
+  carregarTudo();
+  TIMER=setInterval(()=>{if(!document.hidden&&$("cVivo").checked)carregarTudo(true)},10000);
+}
+$("abas").onclick=e=>{const b=e.target.closest("button");if(!b)return;ABA=b.dataset.a;
+  [...$("abas").children].forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=="a-"+ABA));
+  desenhar();};
+$("sDev").onchange=()=>{IMEI=$("sDev").value;ls.set("tf_tlt_imei",IMEI);HIST=[];carregarTudo()};
+$("sPer").onchange=()=>{$("iDia").classList.toggle("hidden",$("sPer").value!=="dia");if($("sPer").value!=="dia")carregarTudo()};
+$("iDia").onchange=()=>carregarTudo();
+$("bAtual").onclick=()=>carregarTudo();
+
+function periodo(){
+  const p=$("sPer").value,agora=new Date();
+  const ini=d=>{const s=d.toLocaleDateString("en-CA",{timeZone:TZ});return new Date(s+"T00:00:00-03:00")};
+  if(p==="24")return[new Date(agora-864e5),new Date(+agora+6e4)];
+  if(p==="7d")return[new Date(agora-7*864e5),new Date(+agora+6e4)];
+  if(p==="ontem"){const h=ini(agora);return[new Date(h-864e5),h]}
+  if(p==="dia"&&$("iDia").value){const d=new Date($("iDia").value+"T00:00:00-03:00");return[d,new Date(+d+864e5)]}
+  return[ini(agora),new Date(+agora+6e4)];
+}
+
+async function carregarTudo(silencioso){
+  if(CARREGANDO)return;CARREGANDO=true;
+  try{
+    DEVS=await rpc("tlt_dispositivos",{p_token:TOKEN})||[];
+    const s=$("sDev"),guard=IMEI||ls.get("tf_tlt_imei");
+    s.innerHTML=DEVS.map(d=>`<option value="${esc(d.imei)}">${esc(d.nome||d.imei)}</option>`).join("")||'<option value="">(nenhum equipamento ainda)</option>';
+    IMEI=DEVS.some(d=>d.imei===guard)?guard:(DEVS[0]&&DEVS[0].imei)||null;if(IMEI)s.value=IMEI;
+    if(!IMEI){HIST=[];ULT={};desenhar();return}
+    const [de,ate]=periodo();
+    const [h,u]=await Promise.all([rpc("tlt_historico",{p_token:TOKEN,p_imei:IMEI,p_de:de.toISOString(),p_ate:ate.toISOString()}),rpc("tlt_ultimos_io",{p_token:TOKEN,p_imei:IMEI,p_horas:72})]);
+    HIST=h||[];ULT=u||{};
+    $("hSub").textContent="atualizado "+hm(new Date());
+    desenhar(silencioso);
+  }catch(e){$("a-"+ABA).innerHTML=`<div class="vazio">Erro: ${esc(e.message)}</div>`}
+  finally{CARREGANDO=false}
+}
+
+const DEV=()=>DEVS.find(d=>d.imei===IMEI);
+function desenhar(silencioso){
+  const f={geral:vGeral,mapa:vMapa,gerencia:vGerencia,graficos:vGraficos,dados:vDados,registros:vRegistros,brutos:vBrutos}[ABA];
+  if(!IMEI&&ABA!=="mapa"){$("a-"+ABA).innerHTML=`<div class="vazio">Nenhum equipamento mandou dados ainda.<br><br>Quando o FMC150 conectar no receptor, ele aparece aqui sozinho (pelo IMEI).</div>`;return}
+  f(silencioso);
+}
+
+/* ---------- Visão geral ---------- */
+function vGeral(){
+  const d=DEV(),r=d,ult=k=>ULT[k]?valor(k,ULT[k].v):null;
+  const min=d.ultimo_contato?(Date.now()-new Date(d.ultimo_contato))/6e4:null;
+  const on=min!=null&&min<=ONLINE_MIN;
+  const ign=ult(239),vel=d.vel,volt=ult(66);
+  const c=(t,v,s,cl)=>`<div class="card ${cl||""}"><span>${t}</span><b>${v}</b>${s?`<small>${s}</small>`:""}</div>`;
+  const opc=[[85,"RPM"],[81,"Velocidade CAN"],[84,"Combustível"],[89,"Combustível %"],[115,"Temp. motor"],[87,"Hodômetro CAN"],[102,"Horas motor"],[83,"Combustível consumido"],[110,"Consumo instant."],[16,"Odômetro (GPS)"],[21,"Sinal GSM"],[237,"Rede"],[113,"Bateria interna"],[67,"Tensão bateria interna"]];
+  let h=`<div class="flex" style="justify-content:space-between"><h2>${esc(d.nome||"Equipamento")} <span class="sub">IMEI ${esc(d.imei)}</span></h2>
+    <button class="btn sm" id="bNome">Dar nome</button></div>
+  <div class="cards">
+   ${c("Conexão",on?"Online":"Offline","último contato "+(d.ultimo_contato?dh(d.ultimo_contato):"—"),on?"ok":"bad")}
+   ${c("Ignição",ign?ign.txt:"—",ULT[239]?"desde o registro de "+hm(ULT[239].ts):"",ign&&ign.n==1?"ok":"off")}
+   ${c("Velocidade GPS",vel!=null?vel+" km/h":"—",d.ts?"posição de "+dh(d.ts):"",vel>0?"ok":"off")}
+   ${c("Tensão do veículo",volt?volt.txt:"—",volt&&volt.n<11.5?"baixa":"",volt&&volt.n<11.5?"warn":"")}
+   ${c("Satélites",d.sats??"—",(ult(69)||{}).txt||"",d.sats>=4?"ok":"warn")}
+   ${opc.filter(([k])=>ULT[k]).map(([k,t])=>c(t,valor(k,ULT[k].v).txt,"às "+hm(ULT[k].ts))).join("")}
+  </div>`;
+  const temCan=Object.keys(ULT).some(k=>(+k>=81&&+k<=189)||+k===325);
+  h+=`<p class="sub">${temCan?"✅ O equipamento está mandando dados da rede CAN.":"ℹ️ Ainda não chegou nenhum dado da rede CAN (RPM, combustível, hodômetro do painel…). Isso depende do carro, do programa CAN configurado no FMC150 e dos IOs CAN ligados no Configurator."}
+   Registros no período: <b>${HIST.length}</b> · total recebido: <b>${num(d.total_registros)}</b> · IP de origem: ${esc(d.ultimo_ip||"—")}</p>`;
+  const evs=HIST.filter(r=>r.evento&&r.evento!==0&&![239,240].includes(r.evento)).slice(-15).reverse();
+  h+=`<h2>Últimos eventos do período</h2>`+(evs.length?`<div class="tbl"><table><tr><th>Hora</th><th>Evento</th><th>Valor</th><th>Vel.</th></tr>${evs.map(r=>`<tr><td>${dh(r.ts)}</td><td>${esc(NOME_EV(r.evento))}</td><td>${r.io&&r.io[r.evento]!=null?esc(valor(r.evento,r.io[r.evento]).txt):""}</td><td>${r.vel??""} km/h</td></tr>`).join("")}</table></div>`:`<p class="sub">Nenhum evento além de ignição/movimento no período.</p>`);
+  $("a-geral").innerHTML=h;
+  $("bNome").onclick=async()=>{const n=prompt("Nome do equipamento (ex.: FMC150 teste — carro 45)",d.nome||"");if(n==null)return;
+    try{await rpc("tlt_nomear",{p_token:TOKEN,p_imei:d.imei,p_nome:n});carregarTudo()}catch(e){alert(e.message)}};
+}
+
+/* ---------- Mapa ---------- */
+function vMapa(silencioso){
+  if(!MAPA){MAPA=L.map("mapa").setView([-3.0,-47.4],11);
+    L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap"}).addTo(MAPA);
+    CAM=L.layerGroup().addTo(MAPA);}
+  setTimeout(()=>MAPA.invalidateSize(),50);
+  CAM.clearLayers();
+  const pts=HIST.filter(r=>r.lat&&r.lon&&r.sats>=3);
+  const cor=v=>v==null?"#94a3b8":v<5?"#64748b":v<40?"#16a34a":v<60?"#ca8a04":v<80?"#ea580c":"#dc2626";
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if((new Date(b.ts)-new Date(a.ts))/6e4>GAP_LIGADO_MIN*3)continue;
+    L.polyline([[a.lat,a.lon],[b.lat,b.lon]],{color:cor(b.vel),weight:4,opacity:.9}).addTo(CAM);}
+  for(const r of HIST.filter(r=>r.lat&&[253,255,247,246,252,236].includes(r.evento)))
+    L.circleMarker([r.lat,r.lon],{radius:7,color:"#fff",weight:2,fillColor:"#dc2626",fillOpacity:1}).bindPopup(`<b>${esc(NOME_EV(r.evento))}</b><br>${dh(r.ts)}<br>${esc(valor(r.evento,r.io[r.evento]).txt)} · ${r.vel} km/h`).addTo(CAM);
+  const d=DEV();
+  if(d&&d.lat){const m=L.marker([d.lat,d.lon]).bindPopup(`<b>${esc(d.nome||d.imei)}</b><br>${dh(d.ts)}<br>${d.vel} km/h · ${d.sats} satélites`).addTo(CAM);
+    if(!silencioso){if(pts.length>1)MAPA.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[30,30]});else MAPA.setView([d.lat,d.lon],15)}}
+  $("mapaInfo").innerHTML=`${pts.length} pontos no período · cor = velocidade: <span style="color:#64748b">■ parado</span> <span style="color:#16a34a">■ até 40</span> <span style="color:#ca8a04">■ 40–60</span> <span style="color:#ea580c">■ 60–80</span> <span style="color:#dc2626">■ acima de 80</span> · ● vermelho = evento (brusca, excesso, colisão…)`;
+}
+
+/* ---------- Gerência ---------- */
+function calcular(){
+  const R=HIST.slice().sort((a,b)=>new Date(a.ts)-new Date(b.ts));
+  const t={mov:0,parLig:0,desl:0,sem:0,km:null,kmFonte:"",vmax:0,exc:0,brusca:{1:0,2:0,3:0},colisao:0,comb:null,viagens:0};
+  let ign=null;
+  for(let i=0;i<R.length;i++){
+    const r=R[i];const g=V(r,239);if(g!=null)ign=g;
+    if(r.vel>t.vmax&&r.sats>=4)t.vmax=r.vel;
+    if(r.evento===255)t.exc++;if(r.evento===253){const x=V(r,253);if(t.brusca[x]!=null)t.brusca[x]++}if(r.evento===247)t.colisao++;
+    if(r.evento===250&&V(r,250)===1)t.viagens++;
+    if(i===R.length-1)break;
+    const dt=(new Date(R[i+1].ts)-new Date(r.ts))/6e4;if(dt<=0)continue;
+    const lim=ign===1?GAP_LIGADO_MIN:ign===0?GAP_DESLIGADO_MIN:GAP_LIGADO_MIN;
+    if(ign==null||dt>lim){t.sem+=dt;continue}
+    if(ign===0)t.desl+=dt;else if((r.vel||0)>=3)t.mov+=dt;else t.parLig+=dt;
+  }
+  const delta=(id,mult)=>{const v=R.map(r=>r.io&&r.io[id]).filter(x=>typeof x==="number"&&x>0);return v.length>1?(v[v.length-1]-v[0])*mult:null};
+  let km=delta(87,0.001);if(km!=null&&km>=0){t.km=km;t.kmFonte="hodômetro da rede CAN"}
+  if(t.km==null){km=delta(16,0.001);if(km!=null&&km>=0){t.km=km;t.kmFonte="odômetro do rastreador"}}
+  if(t.km==null){let s=0;for(let i=1;i<R.length;i++){const a=R[i-1],b=R[i];if(a.lat&&b.lat&&a.sats>=4&&b.sats>=4&&(new Date(b.ts)-new Date(a.ts))/6e4<=GAP_LIGADO_MIN)s+=hav(a,b)}t.km=s;t.kmFonte="soma dos pontos de GPS (aproximado)"}
+  const c=delta(83,0.1);if(c!=null&&c>=0)t.comb=c;
+  return t;
+}
+function hav(a,b){const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function vGerencia(){
+  if(!HIST.length){$("a-gerencia").innerHTML=`<div class="vazio">Sem registros no período escolhido.</div>`;return}
+  const t=calcular(),tot=t.mov+t.parLig+t.desl+t.sem||1,lig=t.mov+t.parLig;
+  const pc=x=>Math.round(x/tot*100);
+  const seg=[["Em movimento",t.mov,"#16a34a"],["Parado com ignição ligada",t.parLig,"#ea580c"],["Ignição desligada",t.desl,"#64748b"],["Sem dados suficientes",t.sem,"#cbd5e1"]];
+  const c=(tt,v,s,cl)=>`<div class="card ${cl||""}"><span>${tt}</span><b>${v}</b>${s?`<small>${s}</small>`:""}</div>`;
+  $("a-gerencia").innerHTML=`<h2>Uso do veículo no período</h2>
+   <div class="barra">${seg.map(s=>`<div title="${s[0]}: ${dur(s[1])}" style="width:${s[1]/tot*100}%;background:${s[2]}"></div>`).join("")}</div>
+   <div class="leg">${seg.map(s=>`<span><i style="background:${s[2]}"></i>${s[0]}: <b>${dur(s[1])}</b> (${pc(s[1])}%)</span>`).join("")}</div>
+   <div class="cards" style="margin-top:12px">
+    ${c("Distância",num(t.km,1)+" km",t.kmFonte)}
+    ${c("Ignição ligada",dur(lig),"")}
+    ${c("Marcha lenta",dur(t.parLig),lig?Math.round(t.parLig/lig*100)+"% do tempo ligado":"",lig&&t.parLig/lig>.3?"warn":"")}
+    ${c("Velocidade máxima",t.vmax+" km/h","GPS")}
+    ${c("Excessos de velocidade",t.exc,"eventos 255",t.exc?"bad":"ok")}
+    ${c("Acelerações bruscas",t.brusca[1],"",t.brusca[1]?"warn":"ok")}
+    ${c("Frenagens bruscas",t.brusca[2],"",t.brusca[2]?"warn":"ok")}
+    ${c("Curvas bruscas",t.brusca[3],"",t.brusca[3]?"warn":"ok")}
+    ${c("Colisões",t.colisao,"",t.colisao?"bad":"ok")}
+    ${c("Combustível consumido",t.comb!=null?num(t.comb,1)+" l":"—",t.comb!=null&&t.km>1?num(t.comb/t.km*100,1)+" l/100 km":"precisa do dado CAN 83")}
+    ${c("Viagens iniciadas",t.viagens,"evento trip 250")}
+   </div>
+   <p class="sub">Como calcula: os registros são ordenados pela hora do equipamento; cada intervalo entre dois registros recebe o estado do primeiro (ignição 239 + velocidade).
+   Intervalo maior que ${GAP_LIGADO_MIN} min com ignição ligada, ou maior que ${GAP_DESLIGADO_MIN} min com ignição desligada, conta como <b>sem dados</b> — não supomos parado nem desligado.
+   Eventos de excesso/brusca só aparecem se estiverem ligados no Configurator do FMC150 (Features → Green Driving / Over Speeding).</p>`;
+}
+
+/* ---------- Gráficos (SVG próprio) ---------- */
+function serie(id){return HIST.map(r=>[new Date(r.ts).getTime(),id==="vel"?r.vel:V(r,id)]).filter(p=>p[1]!=null)}
+function grafico(tit,pts,un,cor){
+  if(pts.length<2)return"";
+  const W=1000,H=150,P=28;const x0=pts[0][0],x1=pts[pts.length-1][0]||x0+1;let y0=Math.min(...pts.map(p=>p[1])),y1=Math.max(...pts.map(p=>p[1]));if(y0===y1){y0-=1;y1+=1}
+  const X=x=>P+(x-x0)/(x1-x0||1)*(W-P-6),Y=y=>H-18-(y-y0)/(y1-y0)*(H-30);
+  let d="",prev=null;for(const p of pts){d+=(prev&&p[0]-prev<GAP_LIGADO_MIN*3*6e4?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1);prev=p[0]}
+  const marc=[0,.25,.5,.75,1].map(f=>x0+(x1-x0)*f);
+  return`<div class="chart"><h3>${tit} <span class="sub">mín ${num(y0,2)} · máx ${num(y1,2)} ${un}</span></h3>
+   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="${P}" y1="${H-18}" x2="${W}" y2="${H-18}" stroke="#e4e8f0"/>
+   <text x="2" y="12" font-size="10" fill="#5b6678">${num(y1,1)}</text><text x="2" y="${H-20}" font-size="10" fill="#5b6678">${num(y0,1)}</text>
+   ${marc.map((m,i)=>`<text x="${X(m)}" y="${H-4}" font-size="10" fill="#5b6678" text-anchor="${i==0?"start":i==4?"end":"middle"}">${hm(m)}</text>`).join("")}
+   <path d="${d}" fill="none" stroke="${cor}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>`;
+}
+function vGraficos(){
+  const g=[["Velocidade GPS","vel","km/h","#2563eb"],["RPM (CAN)",85,"rpm","#7c3aed"],["Velocidade CAN",81,"km/h","#0891b2"],["Tensão do veículo",66,"V","#ea580c"],["Nível de combustível (CAN)",84,"l","#16a34a"],["Nível de combustível % (CAN)",89,"%","#16a34a"],["Temperatura do motor (CAN)",115,"°C","#dc2626"],["Carga do motor (CAN)",114,"%","#ca8a04"],["Pedal do acelerador (CAN)",82,"%","#9333ea"],["Sinal GSM",21,"","#64748b"]];
+  const h=g.map(([t,id,u,c])=>grafico(t,serie(id),u,c)).join("");
+  $("a-graficos").innerHTML=h||`<div class="vazio">Sem dados suficientes no período para gráficos.</div>`;
+}
+
+/* ---------- Todos os dados ---------- */
+function vDados(){
+  const ks=Object.keys(ULT).sort((a,b)=>a-b);
+  $("a-dados").innerHTML=`<h2>Todos os dados que o equipamento mandou (últimas 72 h, último valor de cada um)</h2>
+   <p class="sub">${ks.length} parâmetros diferentes. "Bruto" é o número exatamente como chegou; "Valor" já aplica a escala da Teltonika. IDs sem nome aparecem como "IO n" — conferir na wiki do FMC150.</p>
+   <div class="tbl"><table><tr><th>ID</th><th>Parâmetro</th><th>Valor</th><th>Bruto</th><th>Última vez</th></tr>
+   ${ks.map(k=>{const u=ULT[k],x=valor(k,u.v);return`<tr><td>${k}</td><td>${esc(IO[k]?IO[k][0]:"IO "+k)}</td><td><b>${esc(x.txt)}</b></td><td class="mono">${esc(u.v)}</td><td>${dh(u.ts)}</td></tr>`}).join("")}
+   </table></div>`;
+}
+
+/* ---------- Registros ---------- */
+function vRegistros(){
+  const ids=[...new Set(HIST.flatMap(r=>Object.keys(r.io||{})))].sort((a,b)=>a-b);
+  const ult=HIST.slice(-300).reverse();
+  $("a-registros").innerHTML=`<div class="flex"><h2 style="margin:0">Registros do período (${HIST.length})</h2><button class="btn sm" id="bCsv">Baixar CSV (Excel)</button><span class="sub">tabela mostra os 300 mais recentes; o CSV leva todos</span></div>
+   <div class="tbl" style="margin-top:8px"><table><tr><th>Hora equipamento</th><th>Recebido</th><th>Evento</th><th>Lat</th><th>Lon</th><th>Vel</th><th>Sat</th><th>Ign</th><th>Tensão</th><th>IOs</th></tr>
+   ${ult.map(r=>`<tr><td>${dh(r.ts)}</td><td>${dh(r.recebido_em)}</td><td>${esc(NOME_EV(r.evento))}</td><td>${r.lat??""}</td><td>${r.lon??""}</td><td>${r.vel}</td><td>${r.sats}</td><td>${V(r,239)??""}</td><td>${V(r,66)!=null?num(V(r,66),2):""}</td><td class="mono">${esc(Object.entries(r.io||{}).map(([k,v])=>k+"="+v).join(" "))}</td></tr>`).join("")}
+   </table></div>`;
+  $("bCsv").onclick=()=>{
+    const cab=["hora_equipamento","recebido","evento","prioridade","lat","lon","altitude","angulo","satelites","vel_kmh",...ids.map(k=>(IO[k]?IO[k][0]:"IO "+k)+" ["+k+"]")];
+    const lin=HIST.map(r=>[dh(r.ts),dh(r.recebido_em),NOME_EV(r.evento),r.prio,r.lat,r.lon,r.alt,r.angulo,r.sats,r.vel,...ids.map(k=>r.io&&r.io[k]!=null?(valor(k,r.io[k]).n??valor(k,r.io[k]).txt):"")]);
+    const csv="\ufeff"+[cab,...lin].map(l=>l.map(v=>{v=v==null?"":String(v);if(typeof v==="string"&&/^-?\d+\.\d+$/.test(v))v=v.replace(".",",");return/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(";")).join("\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`telemetria_${IMEI}_${new Date().toISOString().slice(0,10)}.csv`;a.click();
+  };
+}
+
+/* ---------- Pacotes brutos ---------- */
+async function vBrutos(){
+  $("a-brutos").innerHTML=`<div class="vazio">Carregando…</div>`;
+  try{const b=await rpc("tlt_brutos",{p_token:TOKEN,p_imei:IMEI,p_limite:50})||[];
+    $("a-brutos").innerHTML=`<h2>Últimos pacotes como chegaram (hex)</h2><p class="sub">Guardados por 2 dias. Serve para conferir a decodificação (ex.: colar no decodificador da Teltonika).</p>
+     <div class="tbl"><table><tr><th>Recebido</th><th>Codec</th><th>Registros</th><th>Hex</th></tr>${b.map(x=>`<tr><td>${dh(x.recebido_em)}</td><td>${esc(x.codec)}</td><td>${x.n}</td><td class="mono">${esc(x.hex)}</td></tr>`).join("")}</table></div>`;
+  }catch(e){$("a-brutos").innerHTML=`<div class="vazio">Erro: ${esc(e.message)}</div>`}
+}
+
+iniciar();
+</script>
+</body>
+</html>
