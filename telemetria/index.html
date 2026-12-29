@@ -104,7 +104,8 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .pino{background:none;border:0}.pino-i{transform:translate(-50%,-130%);white-space:nowrap;font:700 11px/1 system-ui;padding:4px 7px;border-radius:7px;color:#fff;box-shadow:0 1px 4px #0007}.pino-i.ini{background:#16a34a}.pino-i.fim{background:#dc2626}
 .mchip{font-style:normal;color:#fff;font-size:10.5px;padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:1px}.mot-l{padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}.mot-l i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.mot-l small{color:var(--mut)}
 .mot-c{cursor:pointer}.mot-c:hover{background:#f1f5f9}.mot-c.on{box-shadow:0 0 0 3px #93c5fd}.mot-l{cursor:pointer}.mot-l:hover{background:#f1f5f9}.vermapa{float:right;color:#2563eb;font-size:12px}.mot-det h4{margin:12px 0 6px;font-size:13px}.barras-d span small{display:block;color:var(--mut);font-size:11.5px}.barras-d div{display:grid;grid-template-columns:minmax(220px,38%) 1fr 50px;gap:8px;align-items:center;margin:3px 0;font-size:13px}.barras-d i{height:12px;background:#ef4444;border-radius:6px;display:block}.dif{margin:4px 0;padding-left:18px;font-size:13px}.dif .pior{color:#b91c1c}.dif .melhor{color:#15803d}.tb{border-collapse:collapse;font-size:13px;margin-top:6px}.tb td,.tb th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:left}
-.mgrid{display:grid;grid-template-columns:minmax(320px,480px) 1fr;gap:18px;align-items:start}@media(max-width:900px){.mgrid{grid-template-columns:1fr}}.mgrid h4 small{color:var(--mut);font-weight:400}.leg2{display:flex;gap:14px;justify-content:center;font-size:12px}.leg2 i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.cmp{display:grid;grid-template-columns:90px 1fr 80px;gap:8px;align-items:center;font-size:12.5px;margin:4px 0;opacity:.6}.cmp.on{opacity:1;font-weight:700}.cmp i{height:16px;border-radius:5px;display:block}.desg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.desg div{border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.desg b{font-size:22px;display:block}.desg span{font-size:12px;display:block}.desg small{color:var(--mut);font-size:11px}.dicas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}.dicas>div{display:flex;gap:10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:10px}.dicas>div>span{font-size:22px}.dicas b{display:block;font-size:13.5px}.dicas small{color:#334155;font-size:12.5px}.mot-l small{display:block}
+.mgrid{display:grid;grid-template-columns:minmax(320px,480px) 1fr;gap:18px;align-items:start}@media(max-width:900px){.mgrid{grid-template-columns:1fr}}.mgrid h4 small{color:var(--mut);font-weight:400}.leg2{display:flex;gap:14px;justify-content:center;font-size:12px}.leg2 i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.cmp{display:grid;grid-template-columns:110px 1fr 120px;gap:8px;align-items:center;font-size:12.5px;margin:4px 0;opacity:.6}.cmp.on{opacity:1;font-weight:700}.cmp i{height:16px;border-radius:5px;display:block}.desg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.desg div{border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.desg b{font-size:22px;display:block}.desg span{font-size:12px;display:block}.desg small{color:var(--mut);font-size:11px}.dicas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}.dicas>div{display:flex;gap:10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:10px}.dicas>div>span{font-size:22px}.dicas b{display:block;font-size:13.5px}.dicas small{color:#334155;font-size:12.5px}.mot-l small{display:block}
+.pilha{display:flex;height:34px;border-radius:9px;overflow:hidden;background:#e2e8f0}.pilha i{display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal}.pilha b{font-size:14px}
 </style>
 </head>
 <body>
@@ -713,6 +714,14 @@ function detMotorista(g,G){const preco=+(ls.get("tf_tlt_preco")||6.2),cor=COR_MO
 document.addEventListener("click",e=>{const m=e.target.closest("[data-mot]");if(m&&m.closest("#vGerencia,.sec")){MOT_SEL=+m.dataset.mot||null;vGerencia();if(MOT_SEL)setTimeout(()=>document.querySelector(".mot-det")?.scrollIntoView({behavior:"smooth",block:"start"}),50);return}
   const r=e.target.closest("[data-viag]");if(r){VIAG_SEL=r.dataset.viag;document.querySelector('#abas button[data-a="mapa"]').click()}});
 const secao=(ic,tit,cor,corpo)=>`<section class="sec" style="--sc:${cor}"><h2><span>${ic}</span>${tit}</h2>${corpo}</section>`;
+// para onde foi o diesel: andando x parado ligado + diesel por rota
+function diezelOnde(t,preco){if(!t.lMaf)return `<div class="chart"><h3>Para onde foi o diesel</h3><p class="sub">Aparece assim que o motor rodar uns minutos.</p></div>`;
+  const par=t.lLenta||0,and=Math.max(0,t.lMaf-par),pp=100*par/t.lMaf;
+  const V=viagens().filter(v=>v.litros!=null&&v.litros>0.05).sort((a,b)=>a.iniT-b.iniT).slice(-8),mx=Math.max(...V.map(v=>v.litros),0.1);
+  return `<div class="chart"><h3>Para onde foi o diesel</h3>
+   <div class="pilha"><i style="width:${100-pp}%;background:#16a34a"><b>${num(and,1)} l</b></i><i style="width:${pp}%;background:#f59e0b">${pp>=12?`<b>${num(par,1)} l</b>`:""}</i></div>
+   <div class="leg2" style="justify-content:flex-start;margin:6px 0 12px"><span><i style="background:#16a34a"></i>Andando ${num(100-pp)}%</span><span><i style="background:#f59e0b"></i>Parado com motor ligado ${num(pp)}% · R$ ${num(par*preco,2)}</span></div>
+   ${V.length?`<h3 style="font-size:13px">Diesel por rota</h3>${V.map(v=>`<div class="cmp on"><span>${hm(v.iniT)}${v.mot?` <em class="mchip" style="background:${COR_MOT[(v.mot-1)%10]}">M${v.mot}</em>`:""}</span><i style="width:${Math.max(3,100*v.litros/mx)}%;background:#0891b2"></i><b>${num(v.litros,1)} l · ${num(v.km,1)} km</b></div>`).join("")}`:""}</div>`}
 function vGerencia(){
   GRAF=[];
   if(!RESUMO.length){$("a-gerencia").innerHTML=`<div class="vazio">Sem resumo no período. O resumo por minuto é montado a cada 2 minutos a partir dos registros que chegam.</div>`;return}
@@ -736,6 +745,7 @@ function vGerencia(){
     ${kpi("💰","Custo estimado",custo!=null?"R$ "+num(custo,2):"—",`diesel a R$ <input id="iPreco" type="number" step="0.01" min="1" value="${preco.toFixed(2)}">/l`)}
    </div>
   </div>
+  ${secao("🧑‍✈️","Quem estava dirigindo (estimado)","#2563eb",secMotoristas())}
   ${secao("⛽","Combustível e consumo","#16a34a",`
    <div class="kpis">
     ${kpi("📏","km por litro",t.kml?num(t.kml,1):"—","estimativa do período",t.kml?(t.kml<7?"bad":t.kml<9?"warn":"ok"):"")}
@@ -746,7 +756,7 @@ function vGerencia(){
    </div>
    <div class="duas">
     ${t.serieComb.length>5?linhas("Nível do tanque baixando",[{nome:"Tanque",un:"l",cor:"#16a34a",pts:t.serieComb,area:true}],{gap:20*6e4,alt:170,auto:true,expl:"Litros no tanque ao longo do período (suavizado). A linha descendo é o diesel sendo gasto."}):`<div class="chart"><h3>Nível do tanque baixando</h3><p class="sub">Aparece quando houver pelo menos 5 minutos de leitura do tanque.</p></div>`}
-    ${sLph.length>2?linhas("Consumo a cada minuto",[{nome:"Consumo",un:"l/h",cor:"#0891b2",pts:sLph,area:true}],{gap:20*6e4,alt:170,min:0,expl:"Quanto o motor está gastando (litros por hora). Picos = arrancadas e subidas; parte baixa e reta = marcha lenta."}):""}
+    ${diezelOnde(t,preco)}
    </div>
    ${horas.length>1?`<div class="chart"><h3>Diesel gasto por hora do dia (estimado)</h3>${colunas(horas.map(h=>[h+"h",t.lPorHora[h]||0]),v=>num(v,1)+" l","#0891b2")}</div>`:""}`)}
   ${secao("🌱","Economia e jeito de dirigir","#2563eb",`
@@ -771,7 +781,6 @@ function vGerencia(){
     ${kpi("❄️","Andando com motor frio",t.tFrio+" min","abaixo de 70 °C (gasta mais)",t.tFrio>15?"warn":"ok")}
    </div>
    ${sTemp.length>2?linhas("Temperatura ao longo do período",[{nome:"Temperatura",un:"°C",cor:"#dc2626",pts:sTemp,area:true}],{gap:20*6e4,alt:160,min:40,max:110,faixas:[[80,100,"#dcfce7"]],refs:[[100,"#dc2626","100 °C"]],expl:"Faixa verde = temperatura normal de trabalho. Subida no começo = motor esquentando."}):""}`)}
-  ${secao("🧑‍✈️","Quem estava dirigindo (estimado)","#2563eb",secMotoristas())}
   ${secao("🛣️","Quilometragem","#64748b",`
    ${Object.keys(t.porHora).length>1?`<div class="chart"><h3>Quilômetros por hora do dia</h3>${colunas(Object.entries(t.porHora).map(([h,v])=>[h+"h",v]),v=>num(v,1)+" km","#2563eb")}</div>`:`<p class="sub">${num(t.km,1)} km (${t.kmFonte}).</p>`}`)}
   <details class="sub" style="margin-top:8px"><summary>Como cada número é calculado</summary>
