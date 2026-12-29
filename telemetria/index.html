@@ -72,13 +72,13 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .car-ic{background:none;border:0}
 .car3{position:relative;width:92px;height:92px}.car3 img{position:absolute;inset:0;width:92px;height:92px;z-index:2}
 .car3 .aura{position:absolute;left:4px;top:26px;width:84px;height:54px;border-radius:50%;z-index:1;border:3px solid var(--ac);box-shadow:0 0 16px 6px var(--ac),inset 0 0 18px 6px var(--ac);background:radial-gradient(closest-side,var(--ac),transparent);animation:aura 1.4s ease-in-out infinite}
-.car3.mov{--ac:#22c55e}.car3.parado{--ac:#facc15}.car3.desl{--ac:#ef4444}.car3.sinal{--ac:#3b82f6}.car3.desl .aura,.car3.sinal .aura{animation-duration:2.4s}
+.car3.mov{--ac:#22c55e}.car3.parado{--ac:#facc15}.car3.desl{--ac:#ef4444}.car3.pausa{--ac:#3b82f6}.car3.sinal{--ac:#94a3b8}.car3.desl .aura,.car3.sinal .aura{animation-duration:2.4s}
 .car3 img{filter:drop-shadow(0 0 2px #000a)}
 .car3.mov img{animation:pula .45s ease-in-out infinite alternate}
 @keyframes pula{from{transform:translateY(0)}to{transform:translateY(-4px) rotate(-1deg)}}
 @keyframes aura{0%,100%{transform:scale(.9);opacity:.75}50%{transform:scale(1.15);opacity:1}}
 .car-vel{margin:-14px auto 0;width:max-content;padding:0 7px;border-radius:9px;background:#334155;color:#fff;font:700 11px/17px system-ui;box-shadow:0 1px 3px rgba(0,0,0,.4);position:relative;z-index:3}
-.car-vel.mov{background:#16a34a}.car-vel.parado{background:#ca8a04}.car-vel.desl{background:#dc2626}.car-vel.sinal{background:#2563eb}
+.car-vel.mov{background:#16a34a}.car-vel.parado{background:#ca8a04}.car-vel.desl{background:#dc2626}.car-vel.pausa{background:#2563eb}.car-vel.sinal{background:#64748b}
 .fdata{display:flex;gap:4px;align-items:center;font-size:12px}.fdata input{padding:4px 6px}
 .vivo-baixo{display:grid;grid-template-columns:minmax(280px,1fr) 1.3fr;gap:10px;margin-top:10px}@media(max-width:900px){.vivo-baixo{grid-template-columns:1fr}}
 #vMapa{height:300px;border-radius:12px;border:1px solid var(--line)}
@@ -95,7 +95,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .kpi input{width:62px;border:1px solid var(--line);border-radius:6px;padding:1px 4px;font-size:11.5px}
 .sec{margin-top:16px;border-top:4px solid var(--sc);padding-top:4px}.sec>h2{display:flex;gap:8px;align-items:center;font-size:17px;color:var(--sc)}
 .expl{margin:0 0 6px;font-size:12px;color:var(--mut)}
-.leg-car{background:#0f172ae6;color:#fff;border-radius:10px;padding:7px 10px;font:12px/1.5 system-ui;box-shadow:0 2px 8px #0006}.leg-car b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.03em;opacity:.85;margin-bottom:2px}.leg-car span{display:flex;align-items:center;gap:7px}.leg-car i{width:14px;height:10px;border-radius:50%;border:2px solid var(--ac);box-shadow:0 0 6px 2px var(--ac);background:var(--ac)}
+.leg-car{background:#0f172ae6;color:#fff;border-radius:10px;padding:7px 10px;font:12px/1.5 system-ui;box-shadow:0 2px 8px #0006}.leg-car b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.03em;opacity:.85;margin-bottom:2px}.leg-car span{display:flex;align-items:center;gap:7px}.leg-car .cred{display:block;opacity:.6;font-size:9.5px;margin-top:3px;max-width:240px}.leg-car i{width:14px;height:10px;border-radius:50%;border:2px solid var(--ac);box-shadow:0 0 6px 2px var(--ac);background:var(--ac)}
 </style>
 </head>
 <body>
@@ -481,13 +481,15 @@ function pontosMapa(){ // resumo por minuto antes do detalhe + detalhe segundo a
 }
 // Ícone do carro: Hilux 3D (renderizada em 16 direções, telemetria/carro/h0..h15.webp) + aura pela situação
 function situacao(d){const io=d.io||{},ign=io[239]!=null?+io[239]:(ULT[239]?+ULT[239].v:null),seg=d.ultimo_contato?(Date.now()-new Date(d.ultimo_contato))/1e3:1e9;
-  return seg>600?"sinal":ign===0?"desl":d.vel>=3?"mov":"parado"}
+  if(seg>600)return"sinal";if(ign===0)return"desl";if(d.vel>=3)return"mov";
+  // parado ligado: andou nos últimos 3 min = parada rápida no trajeto (sinal, trânsito) → azul; senão parado no local → amarelo
+  const ult=[...HIST].reverse().find(r=>r.vel>=3);return ult&&(new Date(d.ts||Date.now())-new Date(ult.ts))<=180e3?"pausa":"parado"}
 function iconeCarro(d){const i=d.angulo==null?4:Math.round(d.angulo/22.5)%16,st=situacao(d);
   return L.divIcon({className:"car-ic",iconSize:[92,104],iconAnchor:[46,48],popupAnchor:[0,-36],
-    html:`<div class="car3 ${st}"><div class="aura"></div><img src="carro/h${i}.webp" alt="Hilux"></div><div class="car-vel ${st}">${st==="desl"?"desligado":st==="sinal"?"sem sinal":(d.vel??"–")+" km/h"}</div>`});}
+    html:`<div class="car3 ${st}"><div class="aura"></div><img src="carro/h${i}.webp" alt="Hilux"></div><div class="car-vel ${st}">${st==="desl"?"desligado":st==="sinal"?"sem sinal":st==="pausa"?"parada rápida":(d.vel??"–")+" km/h"}</div>`});}
 // legenda das cores do carro (vai em todo mapa que mostra o carro)
 function legendaCarro(mapa){const c=L.control({position:"bottomleft"});c.onAdd=()=>{const d=L.DomUtil.create("div","leg-car");
-  d.innerHTML=`<b>Cor ao redor do carro</b><span><i style="--ac:#22c55e"></i>Verde: andando</span><span><i style="--ac:#facc15"></i>Amarelo: parado com motor ligado</span><span><i style="--ac:#ef4444"></i>Vermelho: desligado</span><span><i style="--ac:#3b82f6"></i>Azul: sem sinal há mais de 10 min</span>`;return d};c.addTo(mapa)}
+  d.innerHTML=`<b>Cor ao redor do carro</b><span><i style="--ac:#22c55e"></i>Verde: andando</span><span><i style="--ac:#3b82f6"></i>Azul: parada rápida no trajeto (sinal, trânsito), motor ligado</span><span><i style="--ac:#facc15"></i>Amarelo: parado no local há mais de 3 min, motor ligado</span><span><i style="--ac:#ef4444"></i>Vermelho: desligado</span><span><i style="--ac:#94a3b8"></i>Cinza: sem sinal há mais de 10 min</span><small class="cred">Modelo 3D: "Toyota Hilux Revo Prerunner 2021" de Asadawut.Kaewma, CC BY 4.0, adaptado</small>`;return d};c.addTo(mapa)}
 function vMapa(silencioso){
   if(!MAPA){MAPA=L.map("mapa").setView([-3.0,-47.4],11);
     L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap"}).addTo(MAPA);

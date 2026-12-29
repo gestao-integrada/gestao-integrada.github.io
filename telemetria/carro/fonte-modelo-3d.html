@@ -3,9 +3,9 @@
 <script type="module">
 import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const S=512,r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(S,S);r.setClearColor(0,0);
-r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.0;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
+r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=0.82;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
 const sc=new THREE.Scene();sc.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.03).texture;
-sc.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3222,0.8));const sun=new THREE.DirectionalLight(0xfff1dc,2.2);sun.position.set(-4,10,6);sc.add(sun);
+sc.add(new THREE.HemisphereLight(0xdfe8ff,0x2a241a,0.55));const sun=new THREE.DirectionalLight(0xfff1dc,2.8);sun.position.set(-4,10,6);sc.add(sun);
 const rim=new THREE.DirectionalLight(0xbfd4ff,0.8);rim.position.set(6,4,-8);sc.add(rim);
 const rgb2hsl=(r,g,b)=>{const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let h=0,s=0;if(mx!==mn){const d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s,l]};
 function repintar(tex){const im=tex.image,c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
@@ -15,14 +15,45 @@ function repintar(tex){const im=tex.image,c=document.createElement('canvas');c.w
     else if(h>25&&h<65&&s>0.35&&l>0.25){p[i]=p[i+1]=p[i+2]=40}}                                                // emblema dourado -> grade escura
   x.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.flipY=tex.flipY;t.colorSpace=THREE.SRGBColorSpace;t.wrapS=tex.wrapS;t.wrapT=tex.wrapT;return t}
 const root=new THREE.Group();sc.add(root);
-const g=await new GLTFLoader().loadAsync('m/mint.glb');const o=g.scene;
-o.traverse(m=>{if(m.isMesh&&m.material.map){m.material.map=repintar(m.material.map);m.material.roughness=Math.min(m.material.roughness??1,.45);m.material.needsUpdate=true}});
+const g=await new GLTFLoader().loadAsync('m/hx.glb');const o=g.scene;
+o.traverse(m=>{if(false){m.material.roughness=Math.min(m.material.roughness??1,.45);m.material.needsUpdate=true}});
 const b=new THREE.Box3().setFromObject(o),sz=b.getSize(new THREE.Vector3()),ct=b.getCenter(new THREE.Vector3());
-const k=5.6/sz.z;o.position.set(-ct.x,-b.min.y,-ct.z);const wrap=new THREE.Group();wrap.add(o);wrap.scale.setScalar(k);wrap.rotation.y=Math.PI/2;
+const k=5.6/sz.x;o.position.set(-ct.x,-b.min.y,-ct.z);const wrap=new THREE.Group();wrap.add(o);wrap.scale.setScalar(k);wrap.rotation.y=0;
 const car=new THREE.Group();car.add(wrap);
-const cv=document.createElement('canvas');cv.width=cv.height=128;const cx=cv.getContext('2d');const gr=cx.createRadialGradient(64,64,6,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.6)');gr.addColorStop(.6,'rgba(0,0,0,.25)');gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.fillRect(0,0,128,128);
+const cv=document.createElement('canvas');cv.width=cv.height=128;const cx=cv.getContext('2d');const gr=cx.createRadialGradient(64,64,6,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.75)');gr.addColorStop(.6,'rgba(0,0,0,.35)');gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.fillRect(0,0,128,128);
 const sh=new THREE.Mesh(new THREE.PlaneGeometry(6.6,3.1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=.005;car.add(sh);
 root.add(car);
+const VX0=-0.97,VX1=0.70,VY0=1.30,VY1=1.72,VZ=0.705;
+root.updateMatrixWorld(true);
+// rodas: acha o centro de cada roda pelos vértices baixos e põe rodas novas (pneu de borracha + aro de liga)
+const pts=[];o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position,v=new THREE.Vector3();for(let i=0;i<a.count;i+=1){v.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld);if(v.y<0.95)pts.push(v.clone())}});
+const P=(c,o2={})=>new THREE.MeshPhysicalMaterial({color:c,roughness:.3,metalness:0,...o2});
+const borr=P(0x111214,{roughness:.92}),liga=P(0x9aa3ad,{roughness:.22,metalness:.95}),escuro=P(0x24282d,{roughness:.4,metalness:.7}),cromo=P(0xe5e9ee,{roughness:.1,metalness:1});
+const rodas=[];for(const sx of[1,-1])for(const sz of[1,-1]){const q=pts.filter(p=>Math.sign(p.x)===sx&&Math.sign(p.z)===sz&&Math.abs(p.x)>1.0&&Math.abs(p.x)<2.25&&Math.abs(p.z)>0.72&&p.y<0.98);
+  if(!q.length)continue;let x0=1e9,x1=-1e9,y1=-1e9,zo=0;for(const p of q){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y);zo=sz>0?Math.max(zo,p.z):Math.min(zo,p.z)}
+  rodas.push({x:(x0+x1)/2,r:Math.min((x1-x0)/2,y1/2),z:zo})}
+console.log(JSON.stringify(rodas));
+{const prof={};o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position,v=new THREE.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld);const b=Math.round(v.x*4)/4;if(Math.abs(v.z)<0.2)prof[b]=Math.max(prof[b]??-9,v.y)}});console.log('perfil',JSON.stringify(Object.entries(prof).sort((a,b)=>a[0]-b[0]).map(([x,y])=>x+':'+y.toFixed(2))));
+const hw={};o.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position,v=new THREE.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld);if(Math.abs(v.x)<0.3){const b=Math.round(v.y*10)/10;hw[b]=Math.max(hw[b]??0,Math.abs(v.z))}}});console.log('largura',JSON.stringify(Object.entries(hw).sort((a,b)=>a[0]-b[0]).map(([y,z])=>y+':'+z.toFixed(2))));}
+for(const w of rodas){const R=w.r*1.04,g=new THREE.Group();g.position.set(w.x,R,w.z-Math.sign(w.z)*0.17);const sz2=Math.sign(w.z);
+  const perf=[];for(let i=0;i<=20;i++){const t=i/20*Math.PI;perf.push(new THREE.Vector2(R-0.07+0.07*Math.sin(t),-0.19+0.38*i/20))}
+  const pneu=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(R*0.62,-0.17),...perf,new THREE.Vector2(R*0.62,0.17)],56),borr);pneu.rotation.x=Math.PI/2;g.add(pneu);
+  const disco=new THREE.Mesh(new THREE.CylinderGeometry(R*0.64,R*0.64,0.30,48),escuro);disco.rotation.x=Math.PI/2;g.add(disco);
+  for(let k=0;k<6;k++){const s2=new THREE.Mesh(new THREE.BoxGeometry(0.075,R*0.56,0.05),liga);s2.position.z=sz2*0.16;s2.rotation.z=k*Math.PI/3;s2.translateY(R*0.3);g.add(s2)}
+  const aro=new THREE.Mesh(new THREE.TorusGeometry(R*0.62,0.025,8,48),liga);aro.position.z=sz2*0.155;g.add(aro);
+  const cubo=new THREE.Mesh(new THREE.CylinderGeometry(R*0.14,R*0.14,0.34,24),cromo);cubo.rotation.x=Math.PI/2;g.add(cubo);car.add(g)}
+// vidros laterais: placas escuras inclinadas no plano das janelas
+const vm=P(0x0b1118,{roughness:.03,metalness:.5,clearcoat:1,envMapIntensity:1.8,transparent:true,opacity:.93});
+const tinta=P(0xf3f4f6,{roughness:.22,clearcoat:1,clearcoatRoughness:.06}),friso=P(0x2a2f35,{roughness:.5});
+for(const zs of[1,-1]){
+  const v=new THREE.Mesh(new THREE.BoxGeometry(VX1-VX0,0.47,0.01),vm);v.position.set((VX0+VX1)/2,1.505,zs*0.785);v.rotation.x=-zs*0.35;car.add(v);
+  const porta=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.66,0.03),tinta);porta.position.set(0.01,0.95,zs*0.872);car.add(porta);
+  for(const x of[-0.98,0.02,0.93]){const l=new THREE.Mesh(new THREE.BoxGeometry(0.012,0.66,0.035),friso);l.position.set(x,0.95,zs*0.874);car.add(l)}
+  for(const x of[-0.62,0.38]){const m2=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.03,0.04),P(0xc9ced6,{metalness:.9,roughness:.2}));m2.position.set(x,1.18,zs*0.89);car.add(m2)}
+  const col=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.46,0.02),friso);col.position.set(0.02,1.50,zs*0.79);col.rotation.x=-zs*0.35;car.add(col);
+}
+const tr=new THREE.Mesh(new THREE.BoxGeometry(0.01,0.42,1.30),vm);tr.position.set(VX0+0.02,1.50,0);tr.rotation.z=-0.05;car.add(tr);
+
 const cam=new THREE.PerspectiveCamera(19,1,1,100);const el=36*Math.PI/180,d=21;cam.position.set(0,d*Math.sin(el),d*Math.cos(el));cam.lookAt(0,0.85,0);
 window.render=h=>{root.rotation.y=(90-h)*Math.PI/180;r.render(sc,cam);return r.domElement.toDataURL('image/png')};
 window.pronto=true;
