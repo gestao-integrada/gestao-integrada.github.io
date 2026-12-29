@@ -266,7 +266,7 @@ function resumo(b,cfg){
   const p=[];
   if(b.ocupacao!=null)p.push(b.ocupacao+"/"+(cfg.lugares||45)+" pass.");
   if(b.atraso_min!=null&&b.previsto)p.push((b.sentido==="VOLTA"?"saída prev. ":"chegada prev. ")+b.previsto+(b.atraso_min>0?" (+"+b.atraso_min+" min)":""));
-  p.push(idade(b.idade_min));
+  p.push(b.pos_aprox?"GPS "+idade(b.pos_idade_min):idade(b.idade_min));
   return p.join(" · ");
 }
 
@@ -280,7 +280,7 @@ function popup(b){
     ["Saída",hm(b.saida)+(b.chegada?" · chegou "+hm(b.chegada):"")],
     [b.sentido==="VOLTA"?"Saída prevista":"Chegada prevista",atr],
     ["Ocupação",b.ocupacao!=null?b.ocupacao+" / "+(cfg.lugares||45)+" lugares (ideal "+(cfg.ideal||40)+")":"sem leitura"],
-    ["Posição",idade(b.idade_min)+(b.kmh!=null?" · "+b.kmh+" km/h":"")],
+    ["Posição",b.pos_aprox?"último GPS "+idade(b.pos_idade_min)+" (sinal "+idade(b.idade_min)+", GPS sem sinal agora)":idade(b.idade_min)+(b.kmh!=null?" · "+b.kmh+" km/h":"")],
     ["Celular",b.bateria!=null?b.bateria+"%"+(b.tomada?" na tomada":" fora da tomada"):"—"]
   ];
   return `<div class="pop"><h3>Ônibus ${esc(b.frota||"?")} ${b.placa?'<span style="font-weight:400;color:#5b6678;font-size:12px">'+esc(b.placa)+'</span>':""}</h3>
