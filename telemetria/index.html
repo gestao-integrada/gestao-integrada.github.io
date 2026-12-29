@@ -70,6 +70,21 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .gw{position:relative}.tip{position:absolute;top:4px;background:#0f172ae6;color:#fff;border-radius:8px;padding:6px 9px;font-size:12px;pointer-events:none;white-space:nowrap;z-index:5}
 .chart .gw svg{width:100%;display:block}
 .car-ic{background:none;border:0}.car-sv{width:66px;height:44px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));transition:transform .3s}.car-sv svg{width:100%;height:100%}.car-vel{margin:-2px auto 0;width:max-content;padding:0 6px;border-radius:9px;background:#334155;color:#fff;font:700 10px/16px system-ui;box-shadow:0 1px 3px rgba(0,0,0,.4)}.car-vel.on{background:#16a34a}
+.vivo-baixo{display:grid;grid-template-columns:minmax(280px,1fr) 1.3fr;gap:10px;margin-top:10px}@media(max-width:900px){.vivo-baixo{grid-template-columns:1fr}}
+#vMapa{height:300px;border-radius:12px;border:1px solid var(--line)}
+.agulha{transition:transform .9s cubic-bezier(.3,1.3,.5,1),opacity .3s}
+.topo{display:grid;grid-template-columns:230px 1fr;gap:12px}@media(max-width:760px){.topo{grid-template-columns:1fr}}
+.chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:8px}.chips i{font-style:normal;font-size:11px;background:#ffffff33;border-radius:999px;padding:1px 8px}
+.kpis4{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:10px}
+.kpi{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff}
+.kpi .ki{font-size:26px;width:44px;height:44px;border-radius:12px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;flex:none}
+.kpi span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;font-weight:600}.kpi b{display:block;font-size:24px;line-height:1.15}.kpi small{display:block;color:var(--mut);font-size:11.5px}
+.kpi.big{background:linear-gradient(135deg,#ecfdf5,#fff);border-color:#86efac}.kpi.big b{font-size:30px;color:#15803d}
+.kpi.ok{border-left:5px solid var(--ok)}.kpi.warn{border-left:5px solid var(--warn)}.kpi.bad{border-left:5px solid var(--bad)}
+.kpi input{width:62px;border:1px solid var(--line);border-radius:6px;padding:1px 4px;font-size:11.5px}
+.sec{margin-top:16px;border-top:4px solid var(--sc);padding-top:4px}.sec>h2{display:flex;gap:8px;align-items:center;font-size:17px;color:var(--sc)}
+.expl{margin:0 0 6px;font-size:12px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -355,39 +370,63 @@ const card=(t,v,s,cl,tip)=>`<div class="card ${cl||""}"${tip?` title="${esc(tip)
 const nomeIO=k=>IO[k]?IO[k][0]:"IO "+k;
 
 /* ---------- Ao vivo ---------- */
-function gauge(tit,v,min,max,un,faixas,casas){
-  const W=180,H=112,cx=90,cy=96,R=74,ang=x=>Math.PI*(1-Math.min(1,Math.max(0,(x-min)/(max-min))));
+// faixas mais estreitas = o ponteiro anda mais quando o valor muda
+const GZ=[
+ {id:"vel",tit:"Velocidade",min:0,max:120,un:"km/h",f:[[0,80,"#bbf7d0"],[80,100,"#fde68a"],[100,120,"#fecaca"]]},
+ {id:"rpm",tit:"RPM do motor",min:500,max:3500,un:"rpm",f:[[500,1000,"#e2e8f0"],[1000,2200,"#bbf7d0"],[2200,3000,"#fde68a"],[3000,3500,"#fecaca"]]},
+ {id:"temp",tit:"Temperatura do motor",min:40,max:115,un:"°C",f:[[40,75,"#bfdbfe"],[75,100,"#bbf7d0"],[100,115,"#fecaca"]]},
+ {id:"carga",tit:"Esforço do motor",min:0,max:100,un:"%",f:[[0,60,"#bbf7d0"],[60,85,"#fde68a"],[85,100,"#fecaca"]]},
+ {id:"comb",tit:"Combustível",min:0,max:80,un:"l",f:[[0,12,"#fecaca"],[12,25,"#fde68a"],[25,80,"#bbf7d0"]],c:1},
+ {id:"volt",tit:"Bateria do veículo",min:11,max:15,un:"V",f:[[11,12,"#fecaca"],[12,12.6,"#fde68a"],[12.6,14.8,"#bbf7d0"],[14.8,15,"#fecaca"]],c:2}];
+function gauge(g){
+  const W=180,H=112,cx=90,cy=96,R=74,ang=x=>Math.PI*(1-Math.min(1,Math.max(0,(x-g.min)/(g.max-g.min))));
   const pt=(a,r)=>[cx+r*Math.cos(a),cy-r*Math.sin(a)];
   const arco=(a0,a1,cor)=>{const [x0,y0]=pt(a0,R),[x1,y1]=pt(a1,R);return`<path d="M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}" stroke="${cor}" stroke-width="13" fill="none"/>`};
-  let s=arco(Math.PI,0,"#e8edf5");
-  for(const [a,b,cor] of faixas||[])s+=arco(ang(a),ang(b),cor);
-  let ponteiro="";
-  if(v!=null){const a=ang(v),[x,y]=pt(a,R-20);ponteiro=`<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="5" fill="#0f172a"/>`}
-  return`<div class="gauge"><div class="gt">${tit}</div><svg viewBox="0 0 ${W} ${H}">${s}${ponteiro}
-    <text x="14" y="${H-2}" font-size="10" fill="#5b6678">${num(min)}</text><text x="${W-14}" y="${H-2}" font-size="10" fill="#5b6678" text-anchor="end">${num(max)}</text></svg>
-    <div class="gv">${v==null?"—":num(v,casas||0)}<small> ${un}</small></div></div>`;
+  let s=arco(Math.PI,0,"#e8edf5");for(const [a,b,cor] of g.f)s+=arco(ang(a),ang(b),cor);
+  for(let i=0;i<=10;i++){const a=Math.PI*(1-i/10),[x0,y0]=pt(a,R-9),[x1,y1]=pt(a,R-(i%5?13:17));s+=`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#94a3b8" stroke-width="${i%5?1:2}"/>`}
+  return`<div class="gauge"><div class="gt">${g.tit}</div><svg viewBox="0 0 ${W} ${H}">${s}
+    <g id="gz-${g.id}" class="agulha" style="transform-origin:${cx}px ${cy}px;transform:rotate(0deg)"><line x1="${cx}" y1="${cy}" x2="${cx-R+18}" y2="${cy}" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/></g><circle cx="${cx}" cy="${cy}" r="6" fill="#0f172a"/>
+    <text x="14" y="${H-2}" font-size="10" fill="#5b6678">${num(g.min)}</text><text x="${W-14}" y="${H-2}" font-size="10" fill="#5b6678" text-anchor="end">${num(g.max)}</text></svg>
+    <div class="gv"><span id="gv-${g.id}">—</span><small> ${g.un}</small></div></div>`;
 }
+function moverGauge(g,v){const el=$("gz-"+g.id),tx=$("gv-"+g.id);if(!el)return;
+  const f=v==null?0:Math.min(1,Math.max(0,(v-g.min)/(g.max-g.min)));el.style.transform=`rotate(${(f*180).toFixed(1)}deg)`;el.style.opacity=v==null?.25:1;
+  tx.textContent=v==null?"—":num(v,g.c||0)}
+let VMAPA=null,VMARC=null,VTRILHA=null,VSEGUIU=false;
 function vVivo(){
   GRAF=[];
   const d=DEV()||{},z=HIST[HIST.length-1]||d;
   const seg=d.ultimo_contato?(Date.now()-new Date(d.ultimo_contato))/1e3:null;
   const g=id=>{for(let i=HIST.length-1;i>=0;i--){const r=HIST[i];if(r.io&&r.io[id]!=null)return V(r,id)}return ULT[id]?valor(id,ULT[id].v).n:null};
-  const ign=g(239),vel=z.vel,rpm=g(36)??g(85),temp=g(32)??g(115),combL=g(390)??g(84),combP=g(48)??g(89),carga=g(31)??g(114),volt=g(66);
+  const ign=g(239),vel=z.vel,val={vel,rpm:g(36)??g(85),temp:g(32)??g(115),comb:g(390)??g(84),carga:g(31)??g(114),volt:g(66)},combP=g(48)??g(89);
   const est=seg==null?["Sem contato","bad"]:seg>180?["Offline há "+dur(seg/60),"bad"]:ign===1?(vel>=3?["Em movimento","ok"]:["Ligado parado","warn"]):["Desligado","off"];
+  const A=$("a-vivo");
+  if(!$("gz-vel")){
+    A.innerHTML=`<div class="vivo-top"><span class="tag" id="vEst"></span><span class="sub" id="vSub"></span></div>
+     <div class="gauges">${GZ.map(gauge).join("")}</div>
+     <p class="sub" style="margin:4px 0 10px">Verde = faixa normal. RPM verde = 1.000 a 2.200 (faixa econômica do diesel). <span id="vComb"></span> Bateria: 13,5 a 14,5 V com motor ligado é normal.</p>
+     <div class="vivo-baixo"><div id="vMapa"></div><div id="vGraf"></div></div>`;
+    VMAPA=null;}
+  $("vEst").textContent=est[0];$("vEst").style.background=`var(--${est[1]})`;
+  $("vSub").textContent=`último dado ${seg==null?"—":seg<90?"há "+Math.round(seg)+" s":"em "+dh(d.ultimo_contato)} · hora do equipamento ${z.ts?new Date(z.ts).toLocaleTimeString("pt-BR",{timeZone:TZ}):"—"} · ${HIST.filter(r=>new Date(r.ts)>=Date.now()-6e4).length} registros no último minuto`;
+  $("vComb").textContent=combP!=null?`Combustível em litros pelo painel do carro (o sensor em % marca ${num(combP)}%).`:"";
+  for(const gg of GZ)moverGauge(gg,val[gg.id]);
+  // mapinha com o carro
+  if(window.L&&d.lat){
+    if(!VMAPA){VMAPA=L.map("vMapa",{zoomControl:true,attributionControl:false}).setView([d.lat,d.lon],16);
+      L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20}).addTo(VMAPA);
+      VTRILHA=L.polyline([],{color:"#22d3ee",weight:4,opacity:.9}).addTo(VMAPA);VMARC=L.marker([d.lat,d.lon],{icon:iconeCarro(d)}).addTo(VMAPA);
+      VMAPA.on("dragstart",()=>VSEGUIU=true);}
+    setTimeout(()=>VMAPA.invalidateSize(),30);
+    VMARC.setLatLng([d.lat,d.lon]).setIcon(iconeCarro(d));
+    VTRILHA.setLatLngs(HIST.filter(r=>r.lat&&new Date(r.ts)>=Date.now()-15*6e4).map(r=>[r.lat,r.lon]));
+    if(!VSEGUIU)VMAPA.panTo([d.lat,d.lon],{animate:true,duration:1});
+  }else if(!d.lat)$("vMapa").innerHTML=`<div class="vazio">Sem posição ainda.</div>`;
   const corte=Date.now()-5*6e4,J=HIST.filter(r=>new Date(r.ts)>=corte);
   const sV=J.map(r=>[+new Date(r.ts),r.vel]),sR=J.map(r=>[+new Date(r.ts),V(r,36)??V(r,85)]).filter(p=>p[1]!=null);
-  $("a-vivo").innerHTML=`<div class="vivo-top"><span class="tag" style="background:var(--${est[1]})">${esc(est[0])}</span>
-     <span class="sub">último dado ${seg==null?"—":seg<90?"há "+Math.round(seg)+" s":"em "+dh(d.ultimo_contato)} · hora do equipamento ${z.ts?new Date(z.ts).toLocaleTimeString("pt-BR",{timeZone:TZ}):"—"} · ${HIST.filter(r=>new Date(r.ts)>=Date.now()-6e4).length} registros no último minuto</span></div>
-   <div class="gauges">
-    ${gauge("Velocidade",vel,0,140,"km/h",[[0,80,"#bbf7d0"],[80,100,"#fde68a"],[100,140,"#fecaca"]])}
-    ${gauge("RPM do motor",rpm,0,4500,"rpm",[[600,1000,"#e2e8f0"],[1000,2200,"#bbf7d0"],[2200,3000,"#fde68a"],[3000,4500,"#fecaca"]])}
-    ${gauge("Temperatura do motor",temp,40,120,"°C",[[40,75,"#bfdbfe"],[75,100,"#bbf7d0"],[100,120,"#fecaca"]])}
-    ${gauge("Carga do motor",carga,0,100,"%",[[0,60,"#bbf7d0"],[60,85,"#fde68a"],[85,100,"#fecaca"]])}
-    ${gauge("Combustível",combL,0,80,"l",[[0,12,"#fecaca"],[12,25,"#fde68a"],[25,80,"#bbf7d0"]],1)}
-    ${gauge("Bateria do veículo",volt,10,15,"V",[[10,12,"#fecaca"],[12,12.6,"#fde68a"],[12.6,14.8,"#bbf7d0"],[14.8,15,"#fecaca"]],2)}
-   </div>
-   <p class="sub" style="margin:4px 0 10px">Faixa verde do RPM = 1.000 a 2.200 rpm (faixa econômica do diesel). Combustível em litros pelo painel do carro${combP!=null?` (o sensor OBD em % marca ${num(combP)}%; são duas leituras diferentes do mesmo tanque)`:""}. Bateria: 12,6 V desligado e 13,5 a 14,5 V com motor ligado é normal.</p>
-   ${linhas("Últimos 5 minutos · velocidade e RPM",[{nome:"Velocidade",un:"km/h",cor:"#2563eb",pts:sV,area:true},{nome:"RPM",un:"rpm",cor:"#7c3aed",pts:sR,dir:true}],{gap:30e3,alt:190})||`<p class="sub">Sem registros nos últimos 5 minutos.</p>`}`;
+  $("vGraf").innerHTML=(linhas("Velocidade · últimos 5 min",[{nome:"Velocidade",un:"km/h",cor:"#2563eb",pts:sV,area:true}],{gap:30e3,alt:120,min:0,max:60,refs:[[80,"#ea580c","80"]]})||"")
+    +(linhas("RPM · últimos 5 min",[{nome:"RPM",un:"rpm",cor:"#7c3aed",pts:sR,area:true}],{gap:30e3,alt:120,min:500,max:2500,faixas:[[1000,2200,"#dcfce7"]]})||"")
+    ||`<p class="sub">Sem registros nos últimos 5 minutos.</p>`;
   ligarHover();
 }
 
@@ -458,6 +497,8 @@ function vMapa(silencioso){
 
 /* ---------- Executivo (resumo por minuto) ---------- */
 function mediana(a){if(!a.length)return null;const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]}
+const AR_COMB=25, DENS_DIESEL=832; // diesel: ~25 g de ar por g de combustível (média cidade/estrada); 832 g por litro
+const litrosMin=m=>m.ar_g!=null?m.ar_g/AR_COMB/DENS_DIESEL:null;
 function calcExec(){
   const M=RESUMO,soma=k=>M.reduce((s,m)=>s+(+m[k]||0),0);
   const t={lig:soma("seg_lig")/60,mov:soma("seg_mov")/60,lenta:soma("seg_lenta")/60,eco:soma("seg_rpm_eco")/60,alto:soma("seg_rpm_alto")/60,
@@ -465,29 +506,42 @@ function calcExec(){
     vmax:Math.max(0,...M.map(m=>m.vel_max||0)),rpmmax:Math.max(0,...M.map(m=>m.rpm_max||0)),tmax:Math.max(-99,...M.map(m=>m.temp_max??-99))};
   let a=0,b=0,c=0,e=0;for(const m of M){if(m.vel_med!=null&&m.seg_mov){a+=m.vel_med*m.seg_mov;b+=+m.seg_mov}if(m.rpm_med!=null&&m.seg_lig){c+=m.rpm_med*m.seg_lig;e+=+m.seg_lig}}
   t.vmed=b?a/b:null;t.rpmmed=e?c/e:null;
+  const hh=m=>new Date(m.minuto).toLocaleTimeString("pt-BR",{hour:"2-digit",timeZone:TZ});
   // distância: odômetro do rastreador (m) minuto a minuto; saltos absurdos são ignorados
   t.km=0;t.kmFonte="odômetro do rastreador";t.porHora={};let prev=null,pm=null;
   for(const m of M){if(m.odo_gps==null)continue;
     if(prev!=null){const dk=(m.odo_gps-prev)/1000,dtm=Math.max(1,(new Date(m.minuto)-new Date(pm))/6e4);
-      if(dk>=0&&dk<=3*dtm){t.km+=dk;const hh=new Date(m.minuto).toLocaleTimeString("pt-BR",{hour:"2-digit",timeZone:TZ});t.porHora[hh]=(t.porHora[hh]||0)+dk}}
+      if(dk>=0&&dk<=3*dtm){t.km+=dk;t.porHora[hh(m)]=(t.porHora[hh(m)]||0)+dk}}
     prev=m.odo_gps;pm=m.minuto}
   if(!t.km){const o=M.filter(m=>m.odo_oem).map(m=>m.odo_oem);if(o.length>1){t.km=o[o.length-1]-o[0];t.kmFonte="hodômetro do painel"}}
-  // combustível: nível do tanque suavizado (mediana de 15 min); soma só as quedas; subida > 3 l = abastecimento
+  // combustível A: pelo ar que o motor puxou (MAF) — funciona desde o 1º minuto
+  t.lMaf=0;t.lLenta=0;t.lPorHora={};let temMaf=0;
+  for(const m of M){const l=litrosMin(m);if(l==null)continue;temMaf++;t.lMaf+=l;t.lPorHora[hh(m)]=(t.lPorHora[hh(m)]||0)+l;if(m.seg_lig>0)t.lLenta+=l*(m.seg_lenta||0)/m.seg_lig}
+  if(!temMaf)t.lMaf=null;
+  // combustível B: nível do tanque suavizado (mediana de 15 min); soma só as quedas; subida > 3 l = abastecimento
   const C=M.filter(m=>m.comb_l!=null).map(m=>[+new Date(m.minuto),+m.comb_l]);
   const S=C.map(([x])=>[x,mediana(C.filter(p=>Math.abs(p[0]-x)<=7.5*6e4).map(p=>p[1]))]);
-  t.serieComb=S;t.litros=null;t.abast=0;
-  if(S.length>=10){let l=0,ref=S[0][1];for(const [,v] of S){if(v<ref){l+=ref-v;ref=v}else if(v-ref>3){t.abast+=v-ref;ref=v}}t.litros=l}
-  t.kml=t.litros&&t.km>=20&&t.litros>0.5?t.km/t.litros:null;
-  t.lph=t.litros!=null&&t.lig>30?t.litros/(t.lig/60):null;
+  t.serieComb=S;t.lTanque=null;t.abast=0;t.tanqueAgora=S.length?S[S.length-1][1]:null;
+  if(S.length>=10){let l=0,ref=S[0][1];for(const [,v] of S){if(v<ref){l+=ref-v;ref=v}else if(v-ref>3){t.abast+=v-ref;ref=v}}t.lTanque=l}
+  // valor principal: tanque quando já rodou bastante (>= 50 km); antes disso, a estimativa pelo motor
+  t.litros=t.lTanque!=null&&t.km>=50?t.lTanque:t.lMaf;t.fonteL=t.lTanque!=null&&t.km>=50?"pela queda do tanque":"estimado pelo ar do motor";
+  t.kml=t.litros&&t.km>=2&&t.litros>0.2?t.km/t.litros:null;
+  t.lph=t.litros!=null&&t.lig>10?t.litros/(t.lig/60):null;
+  t.l100=t.kml?100/t.kml:null;
+  // temperatura
+  const T=M.filter(m=>m.temp_max!=null&&m.seg_lig>0);
+  t.tmed=T.length?T.reduce((s,m)=>s+m.temp_max,0)/T.length:null;t.tQuente=T.filter(m=>m.temp_max>100).length;t.tFrio=M.filter(m=>m.temp_max!=null&&m.temp_max<70&&m.seg_mov>20).length;
+  t.picos=M.filter(m=>m.rpm_max>3000).length;
+  const mp=M.reduce((x,m)=>m.rpm_max>(x?x.rpm_max:0)?m:x,null);t.rpmQuando=mp?hm(mp.minuto):null;
   // nota de condução (0–100), cada item com teto
   const pct=(x,y)=>y>0?x/y*100:0;
   t.pLenta=pct(t.lenta,t.lig);t.pEco=pct(t.eco,t.mov);t.pAlto=pct(t.alto,t.lig);t.pV80=pct(t.v80,t.mov);
   const por100=x=>t.km>=5?x/t.km*100:0;
-  t.desc=[["Marcha lenta acima de 20% do tempo ligado",Math.min(20,Math.max(0,t.pLenta-20)*0.6)],
-          ["Pouco tempo na faixa econômica de RPM",Math.min(15,Math.max(0,60-t.pEco)*0.3)],
-          ["RPM acima de 3.000",Math.min(15,t.pAlto*2)],
-          ["Tempo acima de 80 km/h",Math.min(20,t.pV80*0.8+pct(t.v100,t.mov)*2)],
-          ["Acelerações e frenagens bruscas",Math.min(30,por100(t.acel+t.freio)*3)]];
+  t.desc=[["Marcha lenta",Math.min(20,Math.max(0,t.pLenta-20)*0.6)],
+          ["Fora da faixa econômica",Math.min(15,Math.max(0,60-t.pEco)*0.3)],
+          ["RPM alto",Math.min(15,t.pAlto*2)],
+          ["Velocidade",Math.min(20,t.pV80*0.8+pct(t.v100,t.mov)*2)],
+          ["Bruscas",Math.min(30,por100(t.acel+t.freio)*3)]];
   t.nota=t.mov>=3?Math.round(100-t.desc.reduce((s,x)=>s+x[1],0)):null;
   return t;
 }
@@ -495,49 +549,74 @@ function barrasH(itens,fmt){
   const mx=Math.max(...itens.map(i=>i[1]),1e-9);
   return`<div class="hb">${itens.map(([r,v,c])=>`<div class="hbl"><span>${r}</span><div><i style="width:${(v/mx*100).toFixed(1)}%;background:${c}"></i></div><b>${fmt(v)}</b></div>`).join("")}</div>`;
 }
+const kpi=(ic,tit,v,sub,cl)=>`<div class="kpi ${cl||""}"><div class="ki">${ic}</div><div><span>${tit}</span><b>${v}</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
+const secao=(ic,tit,cor,corpo)=>`<section class="sec" style="--sc:${cor}"><h2><span>${ic}</span>${tit}</h2>${corpo}</section>`;
 function vGerencia(){
   GRAF=[];
   if(!RESUMO.length){$("a-gerencia").innerHTML=`<div class="vazio">Sem resumo no período. O resumo por minuto é montado a cada 2 minutos a partir dos registros que chegam.</div>`;return}
-  const t=calcExec(),d=DEV()||{};
+  const t=calcExec(),preco=+(ls.get("tf_tlt_preco")||6.2);
   const corNota=t.nota==null?"off":t.nota>=85?"ok":t.nota>=70?"warn":"bad";
-  const fr=[];
-  fr.push(`${esc(d.nome||"O veículo")} rodou <b>${num(t.km,1)} km</b> no período, com ignição ligada por <b>${dur(t.lig)}</b>, dos quais <b>${dur(t.mov)}</b> em movimento.`);
-  if(t.lig>5)fr.push(`Ficou <b>${dur(t.lenta)}</b> parado com o motor ligado (${num(t.pLenta)}% do tempo ligado)${t.pLenta>25?", acima do recomendado (até 20%): é combustível gasto sem andar":""}.`);
-  if(t.vmed)fr.push(`Andando, a média foi de <b>${num(t.vmed)} km/h</b> e a máxima <b>${t.vmax} km/h</b>${t.v80>0.5?`; passou <b>${dur(t.v80)}</b> acima de 80 km/h`:""}.`);
-  if(t.rpmmed)fr.push(`O motor trabalhou em média a <b>${num(t.rpmmed)} rpm</b>, com <b>${num(t.pEco)}%</b> do tempo andando na faixa econômica (1.000 a 2.200 rpm)${t.pAlto>2?` e ${num(t.pAlto)}% acima de 3.000 rpm`:""}.`);
-  fr.push(t.acel+t.freio?`Foram <b>${t.acel} acelerações</b> e <b>${t.freio} frenagens bruscas</b>.`:`Sem acelerações nem frenagens bruscas.`);
-  if(t.kml)fr.push(`Consumo estimado: <b>${num(t.litros,1)} l</b>, cerca de <b>${num(t.kml,1)} km/l</b>.`);
-  else if(t.litros!=null)fr.push(`O tanque baixou cerca de <b>${num(t.litros,1)} l</b>; para estimar km/l com segurança é preciso rodar pelo menos 20 km.`);
-  const hrs=Object.entries(t.porHora);
+  const custo=t.litros!=null?t.litros*preco:null,rng=ULT[391]?valor(391,ULT[391].v).n:null;
   const velB=[["até 40 km/h",0],["40 a 80",0],["80 a 100",0],["acima de 100",0]];
   for(const m of RESUMO){if(!m.seg_mov||m.vel_med==null)continue;const v=+m.vel_med;velB[v<40?0:v<80?1:v<100?2:3][1]+=m.seg_mov/60}
+  const horas=[...new Set([...Object.keys(t.porHora),...Object.keys(t.lPorHora)])].sort();
+  const sTemp=RESUMO.filter(m=>m.temp_max!=null).map(m=>[+new Date(m.minuto),+m.temp_max]);
+  const sRpm=RESUMO.filter(m=>m.rpm_max!=null&&m.seg_lig>0).map(m=>[+new Date(m.minuto),+m.rpm_max]);
+  const sLph=RESUMO.filter(m=>litrosMin(m)!=null&&m.seg_lig>0).map(m=>[+new Date(m.minuto),litrosMin(m)*3600/m.seg_lig]);
   $("a-gerencia").innerHTML=`
-  <div class="exec">
-   <div class="nota ${corNota}"><span>Nota de condução</span><b>${t.nota??"—"}</b><small>${t.nota==null?"precisa de pelo menos 3 min andando":t.nota>=85?"boa condução":t.nota>=70?"atenção":"condução ruim"}</small></div>
-   <div class="resumo-txt"><h2>Resumo do período</h2><p>${fr.join(" ")}</p></div>
+  <div class="topo">
+   <div class="nota ${corNota}"><span>Nota do motorista</span><b>${t.nota??"—"}</b><small>${t.nota==null?"precisa de 3 min andando":t.nota>=85?"boa condução":t.nota>=70?"atenção":"condução ruim"}</small>
+     <div class="chips">${t.desc.filter(x=>x[1]>=0.5).map(x=>`<i>−${num(x[1])} ${x[0]}</i>`).join("")||"<i>sem descontos</i>"}</div></div>
+   <div class="kpis4">
+    ${kpi("🛣️","Rodou",num(t.km,1)+" km",`${dur(t.mov)} andando`)}
+    ${kpi("⛽","Consumo médio",t.kml?num(t.kml,1)+" km/l":"—",t.l100?num(t.l100,1)+" l a cada 100 km":"precisa rodar uns km","big")}
+    ${kpi("🧪","Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.fonteL)}
+    ${kpi("💰","Custo estimado",custo!=null?"R$ "+num(custo,2):"—",`diesel a R$ <input id="iPreco" type="number" step="0.01" min="1" value="${preco.toFixed(2)}">/l`)}
+   </div>
   </div>
-  <div class="cards" style="margin-top:12px">
-   ${card("Distância",num(t.km,1)+" km",t.kmFonte)}
-   ${card("Tempo ligado",dur(t.lig),"em movimento "+dur(t.mov))}
-   ${card("Marcha lenta",num(t.pLenta)+"%",dur(t.lenta)+" parado ligado",t.pLenta>25?"warn":"ok")}
-   ${card("Velocidade média",t.vmed?num(t.vmed)+" km/h":"—","máxima "+t.vmax+" km/h",t.vmax>100?"bad":t.vmax>80?"warn":"ok")}
-   ${card("RPM médio",t.rpmmed?num(t.rpmmed):"—","máximo "+num(t.rpmmax),t.pAlto>5?"warn":"ok")}
-   ${card("Faixa econômica",num(t.pEco)+"%","do tempo andando entre 1.000 e 2.200 rpm",t.pEco<50?"warn":"ok")}
-   ${card("Consumo estimado",t.kml?num(t.kml,1)+" km/l":t.litros!=null?num(t.litros,1)+" l":"—",t.litros!=null?"pelo nível do tanque"+(t.lph?" · "+num(t.lph,1)+" l/h ligado":""):"sem dado de tanque")}
-   ${card("Bruscas",t.acel+t.freio,`${t.acel} acelerações · ${t.freio} frenagens`,t.acel+t.freio?"warn":"ok")}
-   ${card("Temp. máx. do motor",t.tmax>-99?t.tmax+" °C":"—","",t.tmax>105?"bad":"ok")}
-   ${t.abast>0?card("Abastecimento",num(t.abast,1)+" l","subida no nível do tanque","ok"):""}
-  </div>
-  <div class="duas">
-   <div class="chart"><h3>Como o tempo ligado foi usado</h3>${barrasH([["Andando na faixa econômica",t.eco,"#16a34a"],["Andando fora da faixa",Math.max(0,t.mov-t.eco),"#ca8a04"],["Parado com motor ligado",t.lenta,"#ea580c"],["RPM acima de 3.000",t.alto,"#dc2626"]],v=>dur(v))}</div>
-   <div class="chart"><h3>Tempo andando por faixa de velocidade</h3>${barrasH(velB.map((x,i)=>[x[0],x[1],["#16a34a","#2563eb","#ea580c","#dc2626"][i]]),v=>dur(v))}</div>
-  </div>
-  ${hrs.length>1?`<div class="chart"><h3>Quilômetros por hora do dia</h3>${colunas(hrs.map(([h,v])=>[h+"h",v]),v=>num(v,1)+" km","#2563eb")}</div>`:""}
-  ${t.serieComb.length>5?linhas("Nível do tanque (suavizado)",[{nome:"Combustível",un:"l",cor:"#16a34a",pts:t.serieComb,area:true}],{gap:20*6e4}):""}
+  ${secao("⛽","Combustível e consumo","#16a34a",`
+   <div class="kpis">
+    ${kpi("📏","km por litro",t.kml?num(t.kml,1):"—","estimativa do período",t.kml?(t.kml<7?"bad":t.kml<9?"warn":"ok"):"")}
+    ${kpi("⏱️","Litros por hora ligado",t.lph?num(t.lph,1)+" l/h":"—","média com motor ligado")}
+    ${kpi("🅿️","Gasto parado ligado",t.lMaf!=null?num(t.lLenta,1)+" l":"—",t.lMaf?num(t.lLenta/t.lMaf*100)+"% do diesel foi sem andar":"",t.lMaf&&t.lLenta/t.lMaf>.2?"warn":"ok")}
+    ${kpi("🛢️","Tanque agora",t.tanqueAgora!=null?num(t.tanqueAgora,1)+" l":"—",rng!=null?"autonomia "+num(rng)+" km (painel)":"nível do painel do carro")}
+    ${t.abast>0?kpi("⛽","Abastecimento",num(t.abast,1)+" l","subida no nível do tanque","ok"):""}
+   </div>
+   <div class="duas">
+    ${t.serieComb.length>5?linhas("Nível do tanque baixando",[{nome:"Tanque",un:"l",cor:"#16a34a",pts:t.serieComb,area:true}],{gap:20*6e4,alt:170,auto:true,expl:"Litros no tanque ao longo do período (suavizado). A linha descendo é o diesel sendo gasto."}):`<div class="chart"><h3>Nível do tanque baixando</h3><p class="sub">Aparece quando houver pelo menos 5 minutos de leitura do tanque.</p></div>`}
+    ${sLph.length>2?linhas("Consumo a cada minuto",[{nome:"Consumo",un:"l/h",cor:"#0891b2",pts:sLph,area:true}],{gap:20*6e4,alt:170,min:0,expl:"Quanto o motor está gastando (litros por hora). Picos = arrancadas e subidas; parte baixa e reta = marcha lenta."}):""}
+   </div>
+   ${horas.length>1?`<div class="chart"><h3>Diesel gasto por hora do dia (estimado)</h3>${colunas(horas.map(h=>[h+"h",t.lPorHora[h]||0]),v=>num(v,1)+" l","#0891b2")}</div>`:""}`)}
+  ${secao("🌱","Economia e jeito de dirigir","#2563eb",`
+   <div class="kpis">
+    ${kpi("✅","Faixa econômica",num(t.pEco)+"%","do tempo andando entre 1.000 e 2.200 rpm",t.pEco<50?"warn":"ok")}
+    ${kpi("🅿️","Marcha lenta",num(t.pLenta)+"%",dur(t.lenta)+" parado com motor ligado",t.pLenta>25?"warn":"ok")}
+    ${kpi("📈","Picos de RPM",t.picos+" min",`acima de 3.000 · máx ${num(t.rpmmax)} rpm${t.rpmQuando?" às "+t.rpmQuando:""}`,t.picos?"warn":"ok")}
+    ${kpi("🚀","Arrancadas bruscas",t.acel,"ganhou 10 km/h ou mais em 1 s",t.acel?"warn":"ok")}
+    ${kpi("🛑","Freadas bruscas",t.freio,"perdeu 12 km/h ou mais em 1 s",t.freio?"warn":"ok")}
+    ${kpi("🏁","Velocidade",t.vmed?num(t.vmed)+" km/h":"—",`média andando · máx ${t.vmax} km/h${t.v80>0.5?" · "+dur(t.v80)+" acima de 80":""}`,t.vmax>100?"bad":t.vmax>80?"warn":"ok")}
+   </div>
+   <div class="duas">
+    <div class="chart"><h3>Como o tempo ligado foi usado</h3>${barrasH([["Andando econômico",t.eco,"#16a34a"],["Andando fora da faixa",Math.max(0,t.mov-t.eco),"#ca8a04"],["Parado ligado",t.lenta,"#ea580c"],["RPM acima de 3.000",t.alto,"#dc2626"]],v=>dur(v))}</div>
+    <div class="chart"><h3>Tempo andando por velocidade</h3>${barrasH(velB.map((x,i)=>[x[0],x[1],["#16a34a","#2563eb","#ea580c","#dc2626"][i]]),v=>dur(v))}</div>
+   </div>
+   ${sRpm.length>2?linhas("Picos de RPM (maior RPM de cada minuto)",[{nome:"RPM máx.",un:"rpm",cor:"#7c3aed",pts:sRpm,area:true}],{gap:20*6e4,alt:170,min:500,max:3500,faixas:[[1000,2200,"#dcfce7"]],refs:[[3000,"#dc2626","3.000"]],expl:"Faixa verde = 1.000 a 2.200 rpm (econômica). Acima da linha vermelha = motor esticado demais."}):""}`)}
+  ${secao("🌡️","Temperatura do motor","#dc2626",`
+   <div class="kpis">
+    ${kpi("🔥","Máxima",t.tmax>-99?t.tmax+" °C":"—","normal até 100 °C",t.tmax>105?"bad":t.tmax>100?"warn":"ok")}
+    ${kpi("🌡️","Média ligado",t.tmed!=null?num(t.tmed)+" °C":"—","normal entre 80 e 100 °C")}
+    ${kpi("⚠️","Minutos acima de 100 °C",t.tQuente,"superaquecimento",t.tQuente?"bad":"ok")}
+    ${kpi("❄️","Andando com motor frio",t.tFrio+" min","abaixo de 70 °C (gasta mais)",t.tFrio>15?"warn":"ok")}
+   </div>
+   ${sTemp.length>2?linhas("Temperatura ao longo do período",[{nome:"Temperatura",un:"°C",cor:"#dc2626",pts:sTemp,area:true}],{gap:20*6e4,alt:160,min:40,max:110,faixas:[[80,100,"#dcfce7"]],refs:[[100,"#dc2626","100 °C"]],expl:"Faixa verde = temperatura normal de trabalho. Subida no começo = motor esquentando."}):""}`)}
+  ${secao("🛣️","Quilometragem","#64748b",`
+   ${Object.keys(t.porHora).length>1?`<div class="chart"><h3>Quilômetros por hora do dia</h3>${colunas(Object.entries(t.porHora).map(([h,v])=>[h+"h",v]),v=>num(v,1)+" km","#2563eb")}</div>`:`<p class="sub">${num(t.km,1)} km (${t.kmFonte}).</p>`}`)}
   <details class="sub" style="margin-top:8px"><summary>Como cada número é calculado</summary>
-   <p><b>Nota de condução</b>: começa em 100 e perde pontos por item: ${t.desc.map(x=>`${x[0]} (−${num(x[1],1)})`).join(", ")}.</p>
-   <p><b>Tempo</b>: cada registro vale o tempo até o próximo, no máximo 15 s; buraco maior não é contado como parado nem desligado. <b>Distância</b>: odômetro do rastreador minuto a minuto. <b>Consumo</b>: nível do tanque do painel (litros) suavizado por 15 min, somando só as quedas. É estimativa (o tanque balança nas curvas e subidas) e fica confiável a partir de uns 50 km. <b>Bruscas</b>: variação da velocidade entre registros a até 3 s de distância (acelerar 10 km/h ou mais por segundo, frear 12 km/h ou mais por segundo).</p>
+   <p><b>Nota do motorista</b>: começa em 100 e perde pontos (cada item tem um teto): marcha lenta acima de 20% do tempo ligado, menos de 60% do tempo andando na faixa econômica, RPM acima de 3.000, tempo acima de 80 e de 100 km/h, e arrancadas e freadas bruscas a cada 100 km.</p>
+   <p><b>Consumo</b>: o motor diesel queima cerca de 1 g de diesel para cada ${AR_COMB} g de ar. O rastreador lê o ar que entra no motor (sensor MAF) a cada registro, então dá para estimar o diesel gasto desde o primeiro minuto (margem de uns 20%). Depois de 50 km rodados, o valor principal passa a ser a queda do nível do tanque (suavizado por 15 min, somando só as quedas), que é medida e não estimativa. O ideal é conferir com a nota de abastecimento.</p>
+   <p><b>Tempo</b>: cada registro vale o tempo até o próximo, no máximo 15 s; buraco maior não é contado. <b>Distância</b>: odômetro do rastreador minuto a minuto. <b>Bruscas</b>: variação da velocidade entre registros a até 3 s de distância.</p>
   </details>`;
+  $("iPreco").onchange=e=>{const v=+e.target.value;if(v>0){ls.set("tf_tlt_preco",v);vGerencia()}};
   ligarHover();
 }
 
@@ -553,21 +632,25 @@ function linhas(tit,series,o){
   const xs=series.flatMap(s=>s.pts.map(p=>p[0]));const x0=Math.min(...xs),x1=Math.max(...xs);
   const faixa=lado=>{const v=series.filter(s=>!!s.dir===lado).flatMap(s=>s.pts.map(p=>p[1]));if(!v.length)return null;let a=Math.min(0,...v),b=Math.max(...v);if(a===b)b=a+1;return[a,b*1.05]};
   const E=faixa(false),D=faixa(true);
+  if(E){if(o.min!=null){const mn=Math.min(...series.filter(x=>!x.dir).flatMap(x=>x.pts.map(p=>p[1])));E[0]=Math.min(o.min,mn)}if(o.max!=null)E[1]=Math.max(o.max,E[1]);if(o.auto){const v=series.filter(x=>!x.dir).flatMap(x=>x.pts.map(p=>p[1])),mn=Math.min(...v),mx=Math.max(...v),pad=Math.max(1,(mx-mn)*.25);E[0]=Math.max(0,mn-pad);E[1]=mx+pad}
+  for(const [v] of o.refs||[])if(v<=E[1]*1.6&&v>E[1])E[1]=v*1.05}
   const X=x=>P+(x-x0)/(x1-x0||1)*(W-P-PD),Y=(y,s)=>{const [a,b]=s.dir?D:E;return H-B-(y-a)/(b-a)*(H-B-8)};
   GRAF.push({series,x0,x1,W,P,PD});
-  let svg="";
+  let svg="";const Ye=y=>H-B-(y-E[0])/(E[1]-E[0])*(H-B-8),cl=y=>Math.max(8,Math.min(H-B,y));
+  if(E)for(const [a,b,cor] of o.faixas||[]){const ya=cl(Ye(b)),yb=cl(Ye(a));if(yb>ya)svg+=`<rect x="${P}" y="${ya}" width="${W-P-PD}" height="${yb-ya}" fill="${cor}" opacity=".8"/>`}
+  if(E)for(const [v,cor,tx] of o.refs||[]){if(v<E[0]||v>E[1])continue;const y=Ye(v);svg+=`<line x1="${P}" y1="${y}" x2="${W-PD}" y2="${y}" stroke="${cor}" stroke-width="1.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/><text x="${W-PD-4}" y="${y-3}" font-size="13" fill="${cor}" text-anchor="end">${tx}</text>`}
   for(const f of [0,.5,1]){const y=H-B-f*(H-B-8);svg+=`<line x1="${P}" y1="${y}" x2="${W-PD}" y2="${y}" stroke="#eef1f6"/>`;
-    if(E)svg+=`<text x="${P-4}" y="${y+3}" font-size="10" fill="#5b6678" text-anchor="end">${num(E[0]+(E[1]-E[0])*f)}</text>`;
-    if(D)svg+=`<text x="${W-PD+4}" y="${y+3}" font-size="10" fill="#7c3aed">${num(D[0]+(D[1]-D[0])*f)}</text>`}
+    if(E)svg+=`<text x="${P-4}" y="${y+3}" font-size="13" fill="#5b6678" text-anchor="end">${num(E[0]+(E[1]-E[0])*f)}</text>`;
+    if(D)svg+=`<text x="${W-PD+4}" y="${y+3}" font-size="13" fill="#7c3aed">${num(D[0]+(D[1]-D[0])*f)}</text>`}
   const rot=m=>(x1-x0)<36e5?new Date(m).toLocaleTimeString("pt-BR",{timeZone:TZ}):(x1-x0)<864e5?hm(m):dh(m).slice(0,11);
-  for(let i=0;i<=4;i++){const m=x0+(x1-x0)*i/4;svg+=`<text x="${X(m)}" y="${H-5}" font-size="10" fill="#5b6678" text-anchor="${i==0?"start":i==4?"end":"middle"}">${rot(m)}</text>`}
+  for(let i=0;i<=4;i++){const m=x0+(x1-x0)*i/4;svg+=`<text x="${X(m)}" y="${H-5}" font-size="13" fill="#5b6678" text-anchor="${i==0?"start":i==4?"end":"middle"}">${rot(m)}</text>`}
   for(const s of series){let pv=null;const cam=[];
     for(const p of s.pts){if(!(pv!=null&&p[0]-pv<=(o.gap||GAP_LIGADO_MIN*3*6e4)))cam.push([]);cam[cam.length-1].push(p);pv=p[0]}
     for(const c of cam){const dd=c.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1],s).toFixed(1)).join("");
-      if(s.area&&c.length>1)svg+=`<path d="${dd}L${X(c[c.length-1][0]).toFixed(1)},${H-B}L${X(c[0][0]).toFixed(1)},${H-B}Z" fill="${s.cor}" opacity=".12"/>`;
+      if(s.area&&c.length>1)svg+=`<path d="${dd}L${X(c[c.length-1][0]).toFixed(1)},${H-B}L${X(c[0][0]).toFixed(1)},${H-B}Z" fill="${s.cor}" opacity="${o.faixas?0:.12}"/>`;
       svg+=`<path d="${dd}" fill="none" stroke="${s.cor}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}}
   const leg=series.map(s=>{const v=s.pts.map(p=>p[1]);return`<span><i style="background:${s.cor}"></i>${s.nome} <span class="sub">mín ${num(Math.min(...v))} · média ${num(v.reduce((a,b)=>a+b,0)/v.length)} · máx ${num(Math.max(...v))} ${s.un}</span></span>`}).join("");
-  return`<div class="chart"><h3>${tit}</h3><div class="leg">${leg}</div><div class="gw" data-g="${GRAF.length-1}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">${svg}<line class="cur" x1="0" x2="0" y1="0" y2="${H-B}" stroke="#94a3b8" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip hidden"></div></div></div>`;
+  return`<div class="chart"><h3>${tit}</h3>${o.expl?`<p class="expl">${o.expl}</p>`:""}<div class="leg">${leg}</div><div class="gw" data-g="${GRAF.length-1}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">${svg}<line class="cur" x1="0" x2="0" y1="0" y2="${H-B}" stroke="#94a3b8" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip hidden"></div></div></div>`;
 }
 function colunas(itens,fmt,cor){const mx=Math.max(...itens.map(i=>i[1]),1e-9);
   return`<div class="cols">${itens.map(([r,v])=>`<div title="${esc(r)}: ${esc(fmt(v))}"><b>${fmt(v)}</b><i style="height:${Math.max(2,v/mx*120)}px;background:${cor}"></i><span>${esc(r)}</span></div>`).join("")}</div>`}
@@ -583,21 +666,23 @@ function ligarHover(){
 function vGraficos(){
   GRAF=[];
   const [de]=periodo(),usaDet=HIST.length>1&&new Date(HIST[0].ts)-de<10*6e4;
-  let h=`<p class="sub">${usaDet?"Segundo a segundo (registros do banco).":"Por minuto (resumo). Para ver segundo a segundo escolha \"Últimas 2 h\"; as horas mais antigas ficam no Drive (aba Registros)."} Passe o mouse no gráfico para ler os valores.</p>`;
-  if(usaDet){
-    const s=id=>HIST.map(r=>[+new Date(r.ts),id==="vel"?r.vel:V(r,id)]).filter(p=>p[1]!=null);
-    const alt=(a,b)=>{const x=s(a);return x.length?x:s(b)};
-    h+=linhas("Velocidade e RPM",[{nome:"Velocidade",un:"km/h",cor:"#2563eb",pts:s("vel"),area:true},{nome:"RPM",un:"rpm",cor:"#7c3aed",pts:alt(36,85),dir:true}],{alt:210})
-      +linhas("Carga do motor e temperatura",[{nome:"Carga",un:"%",cor:"#ca8a04",pts:alt(31,114),area:true},{nome:"Temperatura",un:"°C",cor:"#dc2626",pts:alt(32,115),dir:true}])
-      +linhas("Nível do tanque",[{nome:"Combustível",un:"l",cor:"#16a34a",pts:alt(390,84),area:true}])
-      +linhas("Tensão do veículo",[{nome:"Tensão",un:"V",cor:"#ea580c",pts:s(66)}]);
-  }else if(RESUMO.length>1){
-    const s=k=>RESUMO.filter(m=>m[k]!=null).map(m=>[+new Date(m.minuto),+m[k]]);
-    h+=linhas("Velocidade (máxima do minuto) e RPM médio",[{nome:"Velocidade máx.",un:"km/h",cor:"#2563eb",pts:s("vel_max"),area:true},{nome:"RPM médio",un:"rpm",cor:"#7c3aed",pts:s("rpm_med"),dir:true}],{alt:210})
-      +linhas("Carga do motor e temperatura",[{nome:"Carga média",un:"%",cor:"#ca8a04",pts:s("carga_med"),area:true},{nome:"Temp. máx.",un:"°C",cor:"#dc2626",pts:s("temp_max"),dir:true}])
-      +linhas("Nível do tanque",[{nome:"Combustível",un:"l",cor:"#16a34a",pts:s("comb_l"),area:true}])
-      +linhas("Tensão mínima do veículo",[{nome:"Tensão",un:"V",cor:"#ea580c",pts:s("tensao_min")}]);
-  }else h+=`<div class="vazio">Sem dados suficientes no período para gráficos.</div>`;
+  let h=`<p class="sub">${usaDet?"Segundo a segundo.":"Um ponto por minuto. Para ver segundo a segundo escolha \"Últimas 2 h\"."} Passe o mouse (ou o dedo) no gráfico para ler o valor. A faixa verde é o normal; linha vermelha é o limite.</p>`;
+  let S;
+  if(usaDet){const s=id=>HIST.map(r=>[+new Date(r.ts),id==="vel"?r.vel:V(r,id)]).filter(p=>p[1]!=null),alt=(a,b)=>{const x=s(a);return x.length?x:s(b)};
+    S={vel:s("vel"),rpm:alt(36,85),temp:alt(32,115),carga:alt(31,114),comb:alt(390,84),volt:s(66),lph:s(40).map(([x,v])=>[x,v*3600/AR_COMB/DENS_DIESEL])};
+  }else if(RESUMO.length>1){const s=k=>RESUMO.filter(m=>m[k]!=null).map(m=>[+new Date(m.minuto),+m[k]]);
+    S={vel:s("vel_max"),rpm:s("rpm_med"),temp:s("temp_max"),carga:s("carga_med"),comb:s("comb_l"),volt:s("tensao_min"),lph:RESUMO.filter(m=>litrosMin(m)!=null&&m.seg_lig>0).map(m=>[+new Date(m.minuto),litrosMin(m)*3600/m.seg_lig])};
+  }else{$("a-graficos").innerHTML=h+`<div class="vazio">Sem dados suficientes no período para gráficos.</div>`;return}
+  const G=(tit,expl,nome,un,cor,pts,o)=>linhas(tit,[{nome,un,cor,pts,area:true}],{alt:170,expl,...o});
+  h+=`<div class="duas">`
+   +G("🏁 Velocidade",usaDet?"Quanto o carro estava andando.":"Velocidade mais alta de cada minuto.","Velocidade","km/h","#2563eb",S.vel,{min:0,max:60,refs:[[80,"#ea580c","80"],[100,"#dc2626","100"]]})
+   +G("⚙️ Rotação do motor (RPM)","Quantas voltas por minuto o motor dá. Verde = faixa econômica do diesel (1.000 a 2.200).","RPM","rpm","#7c3aed",S.rpm,{min:500,max:2500,faixas:[[1000,2200,"#dcfce7"]],refs:[[3000,"#dc2626","3.000"]]})
+   +G("⛽ Consumo (estimado)","Litros por hora que o motor está gastando, calculado pelo ar que entra no motor.","Consumo","l/h","#0891b2",S.lph,{min:0})
+   +G("🛢️ Diesel no tanque","Litros no tanque pelo painel do carro. Balança em curvas e subidas.","Tanque","l","#16a34a",S.comb,{auto:true})
+   +G("🌡️ Temperatura do motor","Verde = temperatura normal de trabalho (80 a 100 °C).","Temperatura","°C","#dc2626",S.temp,{min:40,max:110,faixas:[[80,100,"#dcfce7"]],refs:[[100,"#dc2626","100"]]})
+   +G("💪 Esforço do motor (carga)","Quanto da força máxima o motor está usando. Alto = arrancada, subida ou carga pesada; perto de zero = descendo ou parado.","Esforço","%","#ca8a04",S.carga,{min:0,max:100,faixas:[[0,60,"#dcfce7"]]})
+   +G("🔋 Bateria do veículo","Com motor ligado o normal é 13,5 a 14,5 V (alternador carregando). Desligado, uns 12,6 V.","Bateria","V","#ea580c",S.volt,{min:11,max:15,faixas:[[13.5,14.5,"#dcfce7"]]})
+   +`</div>`;
   $("a-graficos").innerHTML=h;ligarHover();
 }
 
