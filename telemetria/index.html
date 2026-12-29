@@ -102,6 +102,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .vitem{border:1px solid var(--line);border-radius:9px;padding:6px 8px;margin:5px 0;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:0 6px}.vitem:hover{background:#f1f5f9}.vitem.on{border-color:var(--brand);background:#eff6ff;box-shadow:0 0 0 2px #93c5fd}
 .vitem small{grid-column:1/3;color:var(--mut);font-size:11.5px}.vitem .vk{font-weight:800;color:#2563eb}
 .pino{background:none;border:0}.pino-i{transform:translate(-50%,-130%);white-space:nowrap;font:700 11px/1 system-ui;padding:4px 7px;border-radius:7px;color:#fff;box-shadow:0 1px 4px #0007}.pino-i.ini{background:#16a34a}.pino-i.fim{background:#dc2626}
+.mchip{font-style:normal;color:#fff;font-size:10.5px;padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:1px}.mot-l{padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}.mot-l i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.mot-l small{color:var(--mut)}
 </style>
 </head>
 <body>
@@ -513,7 +514,7 @@ function listaViagens(V){const el=$("mapaViag");if(!V.length){el.innerHTML=`<h3>
   el.innerHTML=`<h3>Rotas percorridas</h3><p class="sub">${V.length} rota${V.length>1?"s":""} · ${num(tot,1)} km. Cada rota vai de ligar até desligar a ignição. Clique para ver no mapa.</p>
    <button class="btn sm ${VIAG_SEL?"":"p"}" id="vTodas">Ver todas</button>
    ${Object.entries(porDia).reverse().map(([d,vs])=>`<div class="vdia">${esc(d)} <span>${num(vs.reduce((a,v)=>a+v.km,0),1)} km</span></div>`+vs.slice().reverse().map(v=>`<div class="vitem ${VIAG_SEL===v.id?"on":""}" data-v="${esc(v.id)}">
-     <b>${hm(v.iniT)} → ${hm(v.fimT)}</b><span class="vk">${num(v.km,1)} km</span>
+     <b>${hm(v.iniT)} → ${hm(v.fimT)}${v.mot?` <em class="mchip" style="background:${COR_MOT[(v.mot-1)%6]}">Motorista ${v.mot}</em>`:""}</b><span class="vk">${num(v.km,1)} km</span>
      <small>${dur(v.dur)} · máx ${v.vmax} km/h${v.litros!=null?" · ≈"+num(v.litros,1)+" l":""}${v.lenta>=1?" · "+dur(v.lenta)+" parado ligado":""}${v.desligou?" · 🔴 desligou":""}</small></div>`).join("")).join("")}`;
   $("vTodas").onclick=()=>{VIAG_SEL=null;vMapa()};
   el.querySelectorAll(".vitem").forEach(x=>x.onclick=()=>{VIAG_SEL=x.dataset.v;vMapa()});
@@ -538,7 +539,7 @@ function vMapa(silencioso){
     CAM=L.layerGroup().addTo(MAPA);legendaCarro(MAPA);}
   setTimeout(()=>MAPA.invalidateSize(),50);
   CAM.clearLayers();
-  const VV=viagens();listaViagens(VV);const vs=VV.find(v=>v.id===VIAG_SEL);
+  const VV=viagens();motoristas(VV);listaViagens(VV);const vs=VV.find(v=>v.id===VIAG_SEL);
   let pts=pontosMapa();if(vs){pts=pts.filter(p=>{const t=+new Date(p.ts);return t>=vs.iniT-6e4&&t<=vs.fimT+6e4});
     const det=DET_VIAG[vs.id];if(det===undefined)detalheViagem(vs);else if(det&&det.length>pts.length)pts=det;}
   if(vs&&pts.length){const a=pts[0],b=pts[pts.length-1];
@@ -620,6 +621,31 @@ function barrasH(itens,fmt){
   return`<div class="hb">${itens.map(([r,v,c])=>`<div class="hbl"><span>${r}</span><div><i style="width:${(v/mx*100).toFixed(1)}%;background:${c}"></i></div><b>${fmt(v)}</b></div>`).join("")}</div>`;
 }
 const kpi=(ic,tit,v,sub,cl)=>`<div class="kpi ${cl||""}"><div class="ki">${ic}</div><div><span>${tit}</span><b>${v}</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
+// ---- motoristas estimados pelo jeito de dirigir (sem identificação: só agrupa rotas parecidas)
+const COR_MOT=["#2563eb","#db2777","#059669","#d97706","#7c3aed","#0891b2"];
+function perfilViagem(v){const sv=RESUMO;RESUMO=v.ms;let t;try{t=calcExec()}finally{RESUMO=sv}
+  const mov=Math.max(1,t.mov);let car=0,cn=0;for(const m of v.ms)if(m.carga_med!=null&&m.seg_mov){car+=m.carga_med*m.seg_mov;cn+=+m.seg_mov}
+  return {t,f:[t.rpmmed??0,100*t.alto/mov,100*t.eco/mov,t.vmed??0,10*(t.acel+t.freio)/Math.max(1,v.km),cn?car/cn:0,100*t.lenta/Math.max(1,t.lig)]}}
+const NOMES_F=["RPM médio","% RPM alto","% faixa econômica","velocidade média","bruscas a cada 10 km","esforço do motor","% marcha lenta"];
+function motoristas(V){const ok=V.filter(v=>v.mov>=3&&v.km>=1);for(const v of V)v.mot=null;if(!ok.length)return[];
+  for(const v of ok)v.perf=perfilViagem(v);
+  const k=NOMES_F.length,med=[],dp=[],pis=[60,3,5,4,0.5,4,4]; // piso do desvio para não separar por diferença pequena
+  for(let i=0;i<k;i++){const a=ok.map(v=>v.perf.f[i]);med[i]=a.reduce((x,y)=>x+y,0)/a.length;dp[i]=Math.max(pis[i],Math.sqrt(a.reduce((x,y)=>x+(y-med[i])**2,0)/a.length))}
+  const z=v=>v.perf.f.map((x,i)=>(x-med[i])/dp[i]),dist=(a,b)=>Math.sqrt(a.reduce((s,x,i)=>s+(x-b[i])**2,0)/k);
+  const G=[];for(const v of ok.sort((a,b)=>a.iniT-b.iniT)){const zv=z(v);let best=null,bd=1e9;
+    for(const g of G){const d=dist(zv,g.c);if(d<bd){bd=d;best=g}}
+    if(!best||(bd>1.1&&G.length<6)){best={n:G.length+1,c:zv.slice(),vs:[]};G.push(best);bd=null}
+    else best.c=best.c.map((x,i)=>(x*best.vs.length+zv[i])/(best.vs.length+1));
+    best.vs.push(v);v.mot=best.n;v.semelhanca=bd==null?null:Math.max(0,Math.round(100-bd*45))}
+  for(const g of G){const sv=RESUMO;RESUMO=g.vs.flatMap(v=>v.ms);try{g.t=calcExec()}finally{RESUMO=sv}g.km=g.vs.reduce((a,v)=>a+v.km,0);
+    g.f=NOMES_F.map((_,i)=>g.vs.reduce((a,v)=>a+v.perf.f[i],0)/g.vs.length)}
+  return G}
+function secMotoristas(){const V=viagens(),G=motoristas(V);
+  if(!G.length)return `<p class="sub">Precisa de pelo menos uma rota com 3 min andando e 1 km. Escolha um período maior.</p>`;
+  const ord=[...G].sort((a,b)=>(b.t.nota??0)-(a.t.nota??0));
+  return `<p class="sub">Estimativa: o rastreador não sabe quem dirige. Comparo cada rota pelo jeito de dirigir (RPM, faixa econômica, velocidade, bruscas, esforço do motor e marcha lenta). Rotas parecidas ficam com o mesmo número. Rota curta erra mais. Para ter certeza, só com cartão ou chaveiro de identificação no carro.</p>
+   <div class="kpis">${ord.map(g=>`<div class="kpi" style="border-left:5px solid ${COR_MOT[(g.n-1)%6]}"><div class="ki">🧑‍✈️</div><div><span>Motorista ${g.n}</span><b>Nota ${g.t.nota??"—"}</b><small>${g.vs.length} rota${g.vs.length>1?"s":""} · ${num(g.km,1)} km · RPM ${num(g.f[0])} · econômica ${num(g.f[2])}% · ${num(g.f[4],1)} bruscas/10 km${g.t.kml?" · "+num(g.t.kml,1)+" km/l":""}</small></div></div>`).join("")}</div>
+   <div class="chart"><h3>Quem dirigiu cada rota</h3>${V.filter(v=>v.mot).sort((a,b)=>b.iniT-a.iniT).map(v=>`<div class="mot-l"><i style="background:${COR_MOT[(v.mot-1)%6]}"></i><b>Motorista ${v.mot}</b> ${esc(v.dia)} ${hm(v.iniT)} → ${hm(v.fimT)} · ${num(v.km,1)} km · nota ${v.perf.t.nota??"—"} <small>(${v.semelhanca==null?"primeira rota desse jeito de dirigir":"parecido "+v.semelhanca+"%"})</small></div>`).join("")}</div>`}
 const secao=(ic,tit,cor,corpo)=>`<section class="sec" style="--sc:${cor}"><h2><span>${ic}</span>${tit}</h2>${corpo}</section>`;
 function vGerencia(){
   GRAF=[];
@@ -679,6 +705,7 @@ function vGerencia(){
     ${kpi("❄️","Andando com motor frio",t.tFrio+" min","abaixo de 70 °C (gasta mais)",t.tFrio>15?"warn":"ok")}
    </div>
    ${sTemp.length>2?linhas("Temperatura ao longo do período",[{nome:"Temperatura",un:"°C",cor:"#dc2626",pts:sTemp,area:true}],{gap:20*6e4,alt:160,min:40,max:110,faixas:[[80,100,"#dcfce7"]],refs:[[100,"#dc2626","100 °C"]],expl:"Faixa verde = temperatura normal de trabalho. Subida no começo = motor esquentando."}):""}`)}
+  ${secao("🧑‍✈️","Quem estava dirigindo (estimado)","#2563eb",secMotoristas())}
   ${secao("🛣️","Quilometragem","#64748b",`
    ${Object.keys(t.porHora).length>1?`<div class="chart"><h3>Quilômetros por hora do dia</h3>${colunas(Object.entries(t.porHora).map(([h,v])=>[h+"h",v]),v=>num(v,1)+" km","#2563eb")}</div>`:`<p class="sub">${num(t.km,1)} km (${t.kmFonte}).</p>`}`)}
   <details class="sub" style="margin-top:8px"><summary>Como cada número é calculado</summary>
