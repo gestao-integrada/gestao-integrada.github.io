@@ -1,106 +1,28 @@
 <!DOCTYPE html><html><body style="margin:0;background:transparent">
 <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-import * as THREE from 'three';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-const S=512;
-const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(S,S);r.setClearColor(0,0);
-r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=0.68;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
-const sc=new THREE.Scene();const pm=new THREE.PMREMGenerator(r);sc.environment=pm.fromScene(new RoomEnvironment(),0.03).texture;
-sc.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3222,0.7));
-const sun=new THREE.DirectionalLight(0xfff1dc,2.4);sun.position.set(-4,10,6);sc.add(sun);
-const rim=new THREE.DirectionalLight(0xbfd4ff,1.0);rim.position.set(6,4,-8);sc.add(rim);
-const P=(c,o={})=>new THREE.MeshPhysicalMaterial({color:c,roughness:.3,metalness:0,...o});
-const pintura=P(0xe6eaef,{roughness:.26,clearcoat:1,clearcoatRoughness:.08,metalness:.05});
-const vidro=P(0x0f1722,{roughness:.05,metalness:.3,clearcoat:1});
-const plast=P(0x1c1f23,{roughness:.75});const plastB=P(0x2a2e33,{roughness:.55});
-const cromo=P(0xdfe5ec,{roughness:.12,metalness:1});const rodaM=P(0x7a828d,{roughness:.25,metalness:.9});
-const farolM=P(0xeaf3ff,{roughness:.05,metalness:.2,emissive:0x8fb5ff,emissiveIntensity:.25});
-const lantM=P(0xc81e1e,{roughness:.2,emissive:0x550000,emissiveIntensity:.4});const borr=P(0x121314,{roughness:.95});
-const W=1.86,car=new THREE.Group();
-// polígono com arestas subdivididas (para poder arredondar o corpo depois)
-function shapeDe(pts,passo=.06){const sh=new THREE.Shape();let first=true,prev=null;
-  for(const p of pts){if(p.arc){sh.absarc(...p.arc,true);prev=null;continue}
-    if(first){sh.moveTo(p[0],p[1]);first=false}else{const [x0,y0]=prev||[sh.currentPoint.x,sh.currentPoint.y];const n=Math.max(1,Math.ceil(Math.hypot(p[0]-x0,p[1]-y0)/passo));for(let i=1;i<=n;i++)sh.lineTo(x0+(p[0]-x0)*i/n,y0+(p[1]-y0)*i/n)}
-    prev=p}
-  sh.closePath();return sh}
-// deforma: frente/traseira arredondadas em planta + laterais inclinadas para dentro no alto
-function moldar(g,{frente=.16,tras=.06,tumble=.0,base=1.2}){const a=g.attributes.position;
-  for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i);let z=a.getZ(i);
-    let f=1;if(x>1.9)f-=frente*((x-1.9)/0.8)**2;if(x<-2.2)f-=tras*((-2.2-x)/0.45)**2;if(y>base)f-=tumble*(y-base);
-    a.setZ(i,z*f)}g.computeVertexNormals();return g}
-function extr(pts,width,mat,bevel,mold){const g=new THREE.ExtrudeGeometry(shapeDe(pts),{depth:width-2*bevel,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:6,curveSegments:28});
-  g.translate(0,0,-(width-2*bevel)/2);if(mold)moldar(g,mold);const m=new THREE.Mesh(g,mat);car.add(m);return m}
-const caixa=(w,h,d,x,y,z,mat,rr=.03,seg=4)=>{const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,seg,rr),mat);m.position.set(x,y,z);car.add(m);return m};
-const RW=0.47,wx=[1.66,-1.62],AR=0.58;
-const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t),lerp=(a,b,t)=>a+(b-a)*t;
-// loft: seções superelipse ao longo do comprimento (x), cada uma com base y0, topo y1, meia-largura w
-function loft(xs,sec,n,mat,tumble=0,N=56){const pos=[],idx=[];
-  for(const x of xs){const {y0,y1,w}=sec(x),yc=(y0+y1)/2,hh=(y1-y0)/2;
-    for(let k=0;k<N;k++){const t=k/N*Math.PI*2,c=Math.cos(t),s_=Math.sin(t);
-      const z=w*Math.sign(c)*Math.abs(c)**(2/n),y=yc+hh*Math.sign(s_)*Math.abs(s_)**(2/n);
-      pos.push(x,y,z*(1-tumble*Math.max(0,(y-y0)/(y1-y0||1))))}}
-  const L=xs.length;for(let i=0;i<L-1;i++)for(let k=0;k<N;k++){const a=i*N+k,b=i*N+(k+1)%N,c=(i+1)*N+k,d=(i+1)*N+(k+1)%N;idx.push(a,c,b,b,c,d)}
-  for(const [i,dir] of [[0,1],[L-1,-1]]){const base=pos.length/3;let cx=0,cy=0,cz=0;for(let k=0;k<N;k++){cx+=pos[(i*N+k)*3];cy+=pos[(i*N+k)*3+1];cz+=pos[(i*N+k)*3+2]}
-    pos.push(cx/N,cy/N,cz/N);for(let k=0;k<N;k++){const a=i*N+k,b=i*N+(k+1)%N;dir>0?idx.push(base,b,a):idx.push(base,a,b)}}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
-  const m=new THREE.Mesh(g,mat);car.add(m);return m}
-const faixa=(a,b,p)=>{const o=[];for(let x=a;x<=b+1e-6;x+=p)o.push(+x.toFixed(4));return o};
-// carroceria inferior: capô com queda, cintura alta, caixas de roda recortadas, nariz e traseira arredondados
-const arco=x=>Math.max(0,...wx.map(c=>{const d=x-c;return Math.abs(d)<AR?0.48+Math.sqrt(AR*AR-d*d):0}));
-loft(faixa(-2.70,2.86,0.03),x=>{
-  let y1=x>2.62?lerp(1.15,0.98,ease((x-2.62)/0.24)):x>1.25?lerp(1.31,1.15,ease((x-1.25)/1.37)):x>-0.96?1.31:x>-1.02?lerp(1.06,1.31,(x+1.02)/0.06):1.06;
-  let y0=Math.max(0.56,arco(x));if(x>2.55)y0=lerp(y0,0.66,ease((x-2.55)/0.31));if(x<-2.55)y0=lerp(y0,0.62,ease((-2.55-x)/0.15));
-  let w=0.93;if(x>2.30)w=lerp(0.93,0.78,ease((x-2.30)/0.56));if(x<-2.55)w=lerp(0.93,0.90,ease((-2.55-x)/0.15));
-  return{y0,y1,w}},5,pintura);
-// cabine: vidro com para-brisa inclinado e laterais para dentro
-loft(faixa(-1.00,1.34,0.02),x=>{const y1=x>0.52?lerp(1.86,1.30,ease((x-0.52)/0.82)):x>-0.84?1.86+0.02*Math.sin((x+0.84)/1.36*Math.PI):lerp(1.86,1.72,ease((-0.84-x)/0.16));return{y0:1.27,y1,w:0.88}},4,vidro,0.16);
-// teto branco
-loft(faixa(-1.02,0.58,0.02),x=>{const y1=x>0.40?lerp(1.92,1.80,ease((x-0.40)/0.18)):x>-0.86?1.92+0.015*Math.sin((x+0.86)/1.26*Math.PI):lerp(1.92,1.78,ease((-0.86-x)/0.16));return{y0:1.76,y1,w:0.79}},4,pintura);
-const tubo=(pts,rr,mat)=>{const c=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p)));const m=new THREE.Mesh(new THREE.TubeGeometry(c,80,rr,16,false),mat);car.add(m);return m};
-// colunas A (curvas, acompanhando o para-brisa), B e C
-for(const z of[1,-1]){tubo([[1.32,1.29,z*0.79],[0.95,1.58,z*0.745],[0.55,1.83,z*0.70]],0.045,pintura);
-  tubo([[0.12,1.29,z*0.80],[0.12,1.60,z*0.765],[0.12,1.84,z*0.72]],0.05,pintura);
-  tubo([[-0.97,1.29,z*0.79],[-0.98,1.55,z*0.76],[-0.94,1.78,z*0.72]],0.065,pintura);}
-// vinco e frisos
-for(const z of[1,-1])tubo([[-2.6,1.02,z*0.935],[0,1.08,z*0.94],[2.3,1.12,z*0.93]],0.012,P(0xcfd6df,{roughness:.3}));
-// caçamba aberta
-caixa(1.64,.03,1.70,-1.84,1.075,0,plastB,.01);
-for(const z of[1,-1]){caixa(1.72,.27,.10,-1.84,1.19,z*0.88,pintura,.045,5);caixa(1.72,.04,.12,-1.84,1.335,z*0.875,plast,.02)}
-caixa(.10,.27,1.84,-2.64,1.19,0,pintura,.045,5);
-// santo antônio: arco tubular com curvas suaves + barras diagonais
-const sa=P(0x2b3036,{roughness:.25,metalness:.85});
-tubo([[-1.22,1.34,0.84],[-1.20,1.62,0.80],[-1.16,1.78,0.62],[-1.14,1.82,0.30],[-1.14,1.83,0],[-1.14,1.82,-0.30],[-1.16,1.78,-0.62],[-1.20,1.62,-0.80],[-1.22,1.34,-0.84]],0.05,sa);
-for(const z of[1,-1]){tubo([[-1.19,1.70,z*0.72],[-1.45,1.55,z*0.80],[-1.78,1.36,z*0.85]],0.035,sa);
-  const pe=caixa(.14,.05,.12,-1.22,1.34,z*0.84,sa,.02);const pe2=caixa(.12,.05,.10,-1.78,1.34,z*0.85,sa,.02);}
-// frente: grade trapezoidal grande, molduras cromadas, faróis rasgados
-const hexa=new THREE.Shape();[[-.66,1.06],[.66,1.06],[.74,.90],[.56,.64],[-.56,.64],[-.74,.90]].forEach((p,i)=>i?hexa.lineTo(...p):hexa.moveTo(...p));hexa.closePath();
-const grade=new THREE.Mesh(new THREE.ExtrudeGeometry(hexa,{depth:.06,bevelEnabled:true,bevelSize:.025,bevelThickness:.02,bevelSegments:4}),plast);grade.rotation.y=Math.PI/2;grade.position.set(2.85,0,0);car.add(grade);
-for(const y of[.74,.84,.94])caixa(.03,.03,1.12,2.935,y,0,cromo,.012,2);
-tubo([[2.90,1.02,-0.72],[2.93,1.07,-0.5],[2.94,1.08,0],[2.93,1.07,0.5],[2.90,1.02,0.72]],0.025,cromo);
-for(const z of[1,-1]){const f=caixa(.16,.10,.42,2.80,1.07,z*0.55,farolM,.04,4);f.rotation.y=-z*.35;f.rotation.x=z*.1;
-  caixa(.05,.05,.22,2.80,.70,z*.66,farolM,.02,2);
-  caixa(.07,.26,.09,-2.70,1.16,z*.80,lantM,.03);
-  const rv=caixa(.20,.14,.12,1.05,1.40,z*1.0,plast,.06,4);
-  caixa(.18,.03,.025,.55,1.21,z*.94,cromo,.012,2);caixa(.18,.03,.025,-.45,1.21,z*.94,cromo,.012,2);
-  tubo([[-1.0,.55,z*.97],[0,.55,z*.98],[1.0,.55,z*.97]],0.045,plast);}
-loft(faixa(2.58,2.95,0.02),x=>({y0:0.48,y1:lerp(0.78,0.70,ease((x-2.58)/0.37)),w:lerp(0.97,0.86,ease((x-2.58)/0.37))}),5,plast); // para-choque dianteiro
-loft(faixa(-2.82,-2.62,0.02),x=>({y0:0.52,y1:0.74,w:0.94}),5,plastB); // para-choque traseiro
-caixa(.14,.05,.8,2.93,.49,0,cromo,.025,3);
-// rodas: pneu (lathe), aro escuro de 6 raios, para-lamas
-const perf=[];for(let i=0;i<=16;i++){const t=i/16*Math.PI;perf.push(new THREE.Vector2(RW-0.05+0.05*Math.sin(t),-0.17+0.34*i/16))}
-const pneuG=new THREE.LatheGeometry([new THREE.Vector2(0.30,-0.15),...perf,new THREE.Vector2(0.30,0.15)],48);
-for(const z of[1,-1])for(const x of wx){const g=new THREE.Group();g.position.set(x,RW,z*0.78);
-  const p=new THREE.Mesh(pneuG,borr);p.rotation.x=Math.PI/2;g.add(p);
-  const aro=new THREE.Mesh(new THREE.CylinderGeometry(.31,.31,.30,40),rodaM);aro.rotation.x=Math.PI/2;g.add(aro);
-  for(let k=0;k<6;k++){const s2=new THREE.Mesh(new RoundedBoxGeometry(.08,.27,.05,2,.02),P(0x1f2328,{roughness:.35,metalness:.7}));s2.position.z=z*.16;s2.rotation.z=k*Math.PI/3;s2.translateY(.13);g.add(s2)}
-  const cubo=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.33,24),cromo);cubo.rotation.x=Math.PI/2;g.add(cubo);car.add(g);
-  const fl=new THREE.Mesh(new THREE.TorusGeometry(AR+.005,.06,14,48,Math.PI-.16),plast);fl.scale.z=.7;fl.rotation.z=.08;fl.position.set(x,.48,z*0.93);car.add(fl)}
-// sombra
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const S=512,r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(S,S);r.setClearColor(0,0);
+r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.0;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
+const sc=new THREE.Scene();sc.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.03).texture;
+sc.add(new THREE.HemisphereLight(0xdfe8ff,0x3a3222,0.8));const sun=new THREE.DirectionalLight(0xfff1dc,2.2);sun.position.set(-4,10,6);sc.add(sun);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.8);rim.position.set(6,4,-8);sc.add(rim);
+const rgb2hsl=(r,g,b)=>{const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let h=0,s=0;if(mx!==mn){const d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s,l]};
+function repintar(tex){const im=tex.image,c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+  const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let i=0;i<p.length;i+=4){const [h,s,l]=rgb2hsl(p[i]/255,p[i+1]/255,p[i+2]/255);
+    if(h>170&&h<270&&((s>0.22)||(s>0.05&&l>0.30))){const v=Math.min(255,(0.62+0.55*l)*255);p[i]=v*0.97;p[i+1]=v*0.98;p[i+2]=v}      // pintura azul -> branco perolado
+    else if(h>25&&h<65&&s>0.35&&l>0.25){p[i]=p[i+1]=p[i+2]=40}}                                                // emblema dourado -> grade escura
+  x.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.flipY=tex.flipY;t.colorSpace=THREE.SRGBColorSpace;t.wrapS=tex.wrapS;t.wrapT=tex.wrapT;return t}
+const root=new THREE.Group();sc.add(root);
+const g=await new GLTFLoader().loadAsync('m/mint.glb');const o=g.scene;
+o.traverse(m=>{if(m.isMesh&&m.material.map){m.material.map=repintar(m.material.map);m.material.roughness=Math.min(m.material.roughness??1,.45);m.material.needsUpdate=true}});
+const b=new THREE.Box3().setFromObject(o),sz=b.getSize(new THREE.Vector3()),ct=b.getCenter(new THREE.Vector3());
+const k=5.6/sz.z;o.position.set(-ct.x,-b.min.y,-ct.z);const wrap=new THREE.Group();wrap.add(o);wrap.scale.setScalar(k);wrap.rotation.y=Math.PI/2;
+const car=new THREE.Group();car.add(wrap);
 const cv=document.createElement('canvas');cv.width=cv.height=128;const cx=cv.getContext('2d');const gr=cx.createRadialGradient(64,64,6,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.6)');gr.addColorStop(.6,'rgba(0,0,0,.25)');gr.addColorStop(1,'rgba(0,0,0,0)');cx.fillStyle=gr;cx.fillRect(0,0,128,128);
 const sh=new THREE.Mesh(new THREE.PlaneGeometry(6.6,3.1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=.005;car.add(sh);
-const root=new THREE.Group();root.add(car);sc.add(root);
+root.add(car);
 const cam=new THREE.PerspectiveCamera(19,1,1,100);const el=36*Math.PI/180,d=21;cam.position.set(0,d*Math.sin(el),d*Math.cos(el));cam.lookAt(0,0.85,0);
 window.render=h=>{root.rotation.y=(90-h)*Math.PI/180;r.render(sc,cam);return r.domElement.toDataURL('image/png')};
 window.pronto=true;

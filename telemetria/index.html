@@ -95,6 +95,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .kpi input{width:62px;border:1px solid var(--line);border-radius:6px;padding:1px 4px;font-size:11.5px}
 .sec{margin-top:16px;border-top:4px solid var(--sc);padding-top:4px}.sec>h2{display:flex;gap:8px;align-items:center;font-size:17px;color:var(--sc)}
 .expl{margin:0 0 6px;font-size:12px;color:var(--mut)}
+.leg-car{background:#0f172ae6;color:#fff;border-radius:10px;padding:7px 10px;font:12px/1.5 system-ui;box-shadow:0 2px 8px #0006}.leg-car b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.03em;opacity:.85;margin-bottom:2px}.leg-car span{display:flex;align-items:center;gap:7px}.leg-car i{width:14px;height:10px;border-radius:50%;border:2px solid var(--ac);box-shadow:0 0 6px 2px var(--ac);background:var(--ac)}
 </style>
 </head>
 <body>
@@ -428,7 +429,7 @@ function vVivo(){
     if(!VMAPA){VMAPA=L.map("vMapa",{zoomControl:true,attributionControl:false}).setView([d.lat,d.lon],16);
       L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20}).addTo(VMAPA);
       VTRILHA=L.polyline([],{color:"#22d3ee",weight:4,opacity:.9}).addTo(VMAPA);VMARC=L.marker([d.lat,d.lon],{icon:iconeCarro(d)}).addTo(VMAPA);
-      VMAPA.on("dragstart",()=>VSEGUIU=true);}
+      VMAPA.on("dragstart",()=>VSEGUIU=true);legendaCarro(VMAPA);}
     setTimeout(()=>VMAPA.invalidateSize(),30);
     VMARC.setLatLng([d.lat,d.lon]).setIcon(iconeCarro(d));
     VTRILHA.setLatLngs(HIST.filter(r=>r.lat&&new Date(r.ts)>=Date.now()-15*6e4).map(r=>[r.lat,r.lon]));
@@ -484,10 +485,13 @@ function situacao(d){const io=d.io||{},ign=io[239]!=null?+io[239]:(ULT[239]?+ULT
 function iconeCarro(d){const i=d.angulo==null?4:Math.round(d.angulo/22.5)%16,st=situacao(d);
   return L.divIcon({className:"car-ic",iconSize:[92,104],iconAnchor:[46,48],popupAnchor:[0,-36],
     html:`<div class="car3 ${st}"><div class="aura"></div><img src="carro/h${i}.webp" alt="Hilux"></div><div class="car-vel ${st}">${st==="desl"?"desligado":st==="sinal"?"sem sinal":(d.vel??"–")+" km/h"}</div>`});}
+// legenda das cores do carro (vai em todo mapa que mostra o carro)
+function legendaCarro(mapa){const c=L.control({position:"bottomleft"});c.onAdd=()=>{const d=L.DomUtil.create("div","leg-car");
+  d.innerHTML=`<b>Cor ao redor do carro</b><span><i style="--ac:#22c55e"></i>Verde: andando</span><span><i style="--ac:#facc15"></i>Amarelo: parado com motor ligado</span><span><i style="--ac:#ef4444"></i>Vermelho: desligado</span><span><i style="--ac:#3b82f6"></i>Azul: sem sinal há mais de 10 min</span>`;return d};c.addTo(mapa)}
 function vMapa(silencioso){
   if(!MAPA){MAPA=L.map("mapa").setView([-3.0,-47.4],11);
     L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap"}).addTo(MAPA);
-    CAM=L.layerGroup().addTo(MAPA);}
+    CAM=L.layerGroup().addTo(MAPA);legendaCarro(MAPA);}
   setTimeout(()=>MAPA.invalidateSize(),50);
   CAM.clearLayers();
   const pts=pontosMapa();
