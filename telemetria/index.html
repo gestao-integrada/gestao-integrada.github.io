@@ -523,7 +523,7 @@ function listaViagens(V){const el=$("mapaViag");if(!V.length){el.innerHTML=`<h3>
    <button class="btn sm ${VIAG_SEL?"":"p"}" id="vTodas">Ver todas</button>
    ${Object.entries(porDia).reverse().map(([d,vs])=>`<div class="vdia">${esc(d)} <span>${num(vs.reduce((a,v)=>a+v.km,0),1)} km</span></div>`+vs.slice().reverse().map(v=>`<div class="vitem ${VIAG_SEL===v.id?"on":""}" data-v="${esc(v.id)}">
      <b>${hm(v.iniT)} → ${hm(v.fimT)}${v.mot?` <em class="mchip" style="background:${COR_MOT[(v.mot-1)%10]}">Motorista ${v.mot}</em>`:""}</b><span class="vk">${num(v.km,1)} km</span>
-     <small>${dur(v.dur)} · máx ${v.vmax} km/h${v.litros!=null?" · ≈"+num(v.litros,1)+" l":""}${v.lenta>=1?" · "+dur(v.lenta)+" parado ligado":""}${v.desligou?" · 🔴 desligou":""}</small></div>`).join("")).join("")}`;
+     <small>${dur(v.dur)} · máx ${v.vmax} km/h${v.litros!=null?" · ≈"+num(v.litros,1)+" l":""}${v.lenta>=1?" · "+dur(v.lenta)+" parado ligado (soma das paradas)":""}${v.desligou?" · 🔴 desligou":""}</small></div>`).join("")).join("")}`;
   $("vTodas").onclick=()=>{VIAG_SEL=null;vMapa()};
   el.querySelectorAll(".vitem").forEach(x=>x.onclick=()=>{VIAG_SEL=x.dataset.v;vMapa()});
 }
@@ -624,6 +624,7 @@ function barrasH(itens,fmt){
   const mx=Math.max(...itens.map(i=>i[1]),1e-9);
   return`<div class="hb">${itens.map(([r,v,c])=>`<div class="hbl"><span>${r}</span><div><i style="width:${(v/mx*100).toFixed(1)}%;background:${c}"></i></div><b>${fmt(v)}</b></div>`).join("")}</div>`;
 }
+const IC_DIESEL=`<svg viewBox="0 0 40 40" width="36" height="36"><path d="M17 4c5 7 11 13 11 20a11 11 0 0 1-22 0c0-7 6-13 11-20z" fill="#1e293b"/><path d="M12 25a5 5 0 0 0 5 5" stroke="#fbbf24" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="29" cy="29" r="9" fill="#16a34a" stroke="#fff" stroke-width="2"/><text x="29" y="32.5" font-size="9.5" font-weight="800" fill="#fff" text-anchor="middle" font-family="system-ui">R$</text></svg>`;
 const kpi=(ic,tit,v,sub,cl)=>`<div class="kpi ${cl||""}"><div class="ki">${ic}</div><div><span>${tit}</span><b>${v}</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
 // ---- motoristas estimados pelo jeito de dirigir (sem identificação: só agrupa rotas parecidas)
 const COR_MOT=["#2563eb","#db2777","#059669","#d97706","#7c3aed","#0891b2","#dc2626","#65a30d","#9333ea","#475569"];
@@ -660,7 +661,7 @@ function secMotoristas(){const V=viagens(),G=motoristas(V);
    ${sel?detMotorista(sel,G):`<div class="chart"><h3>Quem dirigiu cada rota</h3>${V.filter(v=>v.mot).sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,true)).join("")}</div>`}`}
 function linhaRota(v,comMot){const d=v.perf.t.desc.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,2);
   return `<div class="mot-l" data-viag="${esc(v.id)}" title="Ver no mapa"><span class="vermapa">🗺️ ver no mapa</span><i style="background:${COR_MOT[(v.mot-1)%10]}"></i>${comMot?`<b>Motorista ${v.mot}</b> `:""}${esc(v.dia)} ${hm(v.iniT)} → ${hm(v.fimT)} · ${num(v.km,1)} km · <b>nota ${v.perf.t.nota??"—"}</b>${d.length?` <small>perdeu em: ${d.map(x=>x[0]+" −"+num(x[1])).join(", ")}</small>`:""} <small>${v.curta?"(rota curta: mesmo motorista da rota mais próxima)":v.semelhanca==null?"(1ª rota desse jeito)":"(parecido "+v.semelhanca+"%)"}</small></div>`}
-function motivo(n,t){const p=(a,b)=>b?num(100*a/b)+"%":"—";return n==="Marcha lenta"?`${num(t.lenta)} min parado ligado (${p(t.lenta,t.lig)} do tempo ligado; tolerância 20%)`:n==="Fora da faixa econômica"?`só ${p(t.eco,t.mov)} do tempo andando na faixa econômica (meta 60%)`:n==="RPM alto"?`${num(t.alto,1)} min com motor acima de 3.000 rpm`:n==="Velocidade"?`${num(t.v80,1)} min acima de 80 km/h${t.v100?", "+num(t.v100,1)+" min acima de 100":""} · máx ${t.vmax} km/h`:n==="Bruscas"?`${t.acel} arrancada${t.acel==1?"":"s"} e ${t.freio} freada${t.freio==1?"":"s"} fortes em ${num(t.km||0,1)} km`:""}
+function motivo(n,t){const p=(a,b)=>b?num(100*a/b)+"%":"—";return n==="Marcha lenta"?`${num(t.lenta)} min parado ligado somando todas as paradas (${p(t.lenta,t.lig)} do tempo ligado; tolerância 20%)`:n==="Fora da faixa econômica"?`só ${p(t.eco,t.mov)} do tempo andando na faixa econômica (meta 60%)`:n==="RPM alto"?`${num(t.alto,1)} min com motor acima de 3.000 rpm`:n==="Velocidade"?`${num(t.v80,1)} min acima de 80 km/h${t.v100?", "+num(t.v100,1)+" min acima de 100":""} · máx ${t.vmax} km/h`:n==="Bruscas"?`${t.acel} arrancada${t.acel==1?"":"s"} e ${t.freio} freada${t.freio==1?"":"s"} fortes em ${num(t.km||0,1)} km`:""}
 // ---- ficha do motorista: perfil (radar), combustível, paradas ligado e dicas
 const EIXOS=[["Pouca marcha lenta","Marcha lenta",20],["Faixa econômica","Fora da faixa econômica",15],["Rotação controlada","RPM alto",15],["Velocidade","Velocidade",20],["Suavidade","Bruscas",30]];
 function notasEixo(g,kmlMax){const d=Object.fromEntries(g.t.desc);const r=EIXOS.map(([_,k,mx])=>Math.round(100-100*(d[k]||0)/mx));r.push(g.t.kml&&kmlMax?Math.round(100*g.t.kml/kmlMax):null);return r}
@@ -694,8 +695,8 @@ function detMotorista(g,G){const preco=+(ls.get("tf_tlt_preco")||6.2),cor=COR_MO
    <div class="kpis4">
     ${kpi("⭐","Nota",t.nota??"—",t.nota==null?"":t.nota>=85?"boa condução":t.nota>=70?"atenção":"condução ruim",t.nota==null?"":t.nota>=85?"ok":t.nota>=70?"warn":"bad")}
     ${kpi("⛽","Consumo médio",t.kml?num(t.kml,1)+" km/l":"—",kmlOut?`outros: ${num(kmlOut,1)} km/l`:t.fonteL,kmlOut&&t.kml?(t.kml>=kmlOut*0.97?"ok":t.kml>=kmlOut*0.9?"warn":"bad"):"")}
-    ${kpi("💰","Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.litros!=null?R$(t.litros)+` em ${num(g.km,1)} km`:"")}
-    ${kpi("⏸️","Parado ligado",dur(t.lenta),t.lLenta?`≈${num(t.lLenta,1)} l · ${R$(t.lLenta)} queimados parado`:"",t.pLenta>20?"warn":"ok")}
+    ${kpi(IC_DIESEL,"Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.litros!=null?R$(t.litros)+` em ${num(g.km,1)} km`:"")}
+    ${kpi("⏸️","Parado ligado",dur(t.lenta),`soma de todas as paradas${minParadas?` (${dur(minParadas)} em paradas de 3 min ou mais)`:""}`+(t.lLenta?` · ≈${num(t.lLenta,1)} l · ${R$(t.lLenta)}`:""),t.pLenta>20?"warn":"ok")}
    </div>
    <div class="mgrid">
     <div><h4>Perfil de direção <small>(nota de 0 a 100 em cada item; quanto maior a área, melhor)</small></h4>${radar([...(outros?[{v:outros,cor:"#94a3b8",op:.12,tr:1}]:[]),{v:eu,cor,op:.25}],eu)}
@@ -709,7 +710,7 @@ function detMotorista(g,G){const preco=+(ls.get("tf_tlt_preco")||6.2),cor=COR_MO
      <p class="sub" style="font-size:11.5px">Embreagem e pedal de freio não vêm pela tomada OBD; o desgaste é estimado pelas freadas, arrancadas e rotação.</p></div>
    </div>
    ${dicas.length?`<h4>💡 Como ele pode melhorar</h4><div class="dicas">${dicas.map(d=>`<div><span>${d[0]}</span><div><b>${d[1]}</b><small>${d[2]}</small></div></div>`).join("")}</div>`:`<h4>💡 Como ele pode melhorar</h4><p class="sub">Nada importante: está dirigindo bem.</p>`}
-   <h4>⏸️ Paradas com motor ligado (3 min ou mais)</h4>${PL.length?PL.slice(0,8).map(p=>`<div class="mot-l" data-viag="${esc(p.v.id)}"><span class="vermapa">🗺️ ver no mapa</span><b>${esc(p.v.dia)} ${hm(p.ini)}</b> · ${dur(p.min)} parado ligado · ≈${num(p.l,2)} l (${R$(p.l)}) <small>motivo provável: ${p.motivo}</small></div>`).join(""):'<p class="sub">Nenhuma parada longa com motor ligado.</p>'}
+   <h4>⏸️ Paradas com motor ligado de 3 min ou mais seguidos</h4>${PL.length?PL.slice(0,8).map(p=>`<div class="mot-l" data-viag="${esc(p.v.id)}"><span class="vermapa">🗺️ ver no mapa</span><b>${esc(p.v.dia)} ${hm(p.ini)}</b> · ${dur(p.min)} parado ligado · ≈${num(p.l,2)} l (${R$(p.l)}) <small>motivo provável: ${p.motivo}</small></div>`).join(""):`<p class="sub">Nenhuma parada de 3 min seguidos.${t.lenta>=1?` Os ${dur(t.lenta)} parado ligado são a <b>soma de várias paradas curtas</b> (sinal, manobra, espera rápida), cada uma com menos de 3 min.`:""}</p>`}
    <h4>🛣️ Rotas dele (${g.vs.length})</h4>${g.vs.slice().sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,false)).join("")}</div>`}
 document.addEventListener("click",e=>{const m=e.target.closest("[data-mot]");if(m&&m.closest("#vGerencia,.sec")){MOT_SEL=+m.dataset.mot||null;vGerencia();if(MOT_SEL)setTimeout(()=>document.querySelector(".mot-det")?.scrollIntoView({behavior:"smooth",block:"start"}),50);return}
   const r=e.target.closest("[data-viag]");if(r){VIAG_SEL=r.dataset.viag;document.querySelector('#abas button[data-a="mapa"]').click()}});
@@ -741,7 +742,7 @@ function vGerencia(){
    <div class="kpis4">
     ${kpi("🛣️","Rodou",num(t.km,1)+" km",`${dur(t.mov)} andando`)}
     ${kpi("⛽","Consumo médio",t.kml?num(t.kml,1)+" km/l":"—",t.l100?num(t.l100,1)+" l a cada 100 km":"precisa rodar uns km","big")}
-    ${kpi("💧","Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.fonteL)}
+    ${kpi(IC_DIESEL,"Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.fonteL)}
     ${kpi("💰","Custo estimado",custo!=null?"R$ "+num(custo,2):"—",`diesel a R$ <input id="iPreco" type="number" step="0.01" min="1" value="${preco.toFixed(2)}">/l`)}
    </div>
   </div>
@@ -762,7 +763,7 @@ function vGerencia(){
   ${secao("🌱","Economia e jeito de dirigir","#2563eb",`
    <div class="kpis">
     ${kpi("✅","Faixa econômica",num(t.pEco)+"%","do tempo andando entre 1.000 e 2.200 rpm",t.pEco<50?"warn":"ok")}
-    ${kpi("🅿️","Marcha lenta",num(t.pLenta)+"%",dur(t.lenta)+" parado com motor ligado",t.pLenta>25?"warn":"ok")}
+    ${kpi("🅿️","Marcha lenta",num(t.pLenta)+"%",dur(t.lenta)+" parado ligado, somando todas as paradas",t.pLenta>25?"warn":"ok")}
     ${kpi("📈","Picos de RPM",t.picos+" min",`acima de 3.000 · máx ${num(t.rpmmax)} rpm${t.rpmQuando?" às "+t.rpmQuando:""}`,t.picos?"warn":"ok")}
     ${kpi("🚀","Arrancadas bruscas",t.acel,"ganhou 10 km/h ou mais em 1 s",t.acel?"warn":"ok")}
     ${kpi("🛑","Freadas bruscas",t.freio,"perdeu 12 km/h ou mais em 1 s",t.freio?"warn":"ok")}
