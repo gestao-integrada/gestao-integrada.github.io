@@ -3,10 +3,10 @@
 <script type="module">
 import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const S=512,r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(S,S);r.setClearColor(0,0);
-r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=0.82;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
+r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=0.7;r.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(r.domElement);
 const sc=new THREE.Scene();sc.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.03).texture;
-sc.add(new THREE.HemisphereLight(0xdfe8ff,0x2a241a,0.55));const sun=new THREE.DirectionalLight(0xfff1dc,2.8);sun.position.set(-4,10,6);sc.add(sun);
-const rim=new THREE.DirectionalLight(0xbfd4ff,0.8);rim.position.set(6,4,-8);sc.add(rim);
+sc.add(new THREE.HemisphereLight(0xdfe8ff,0x2a241a,0.55));const sun=new THREE.DirectionalLight(0xfff1dc,2.8);sun.position.set(-6,10,-1);sc.add(sun);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.8);rim.position.set(6,5,4);sc.add(rim);
 const rgb2hsl=(r,g,b)=>{const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let h=0,s=0;if(mx!==mn){const d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s,l]};
 function repintar(tex){const im=tex.image,c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
   const d=x.getImageData(0,0,c.width,c.height),p=d.data;
@@ -16,7 +16,7 @@ function repintar(tex){const im=tex.image,c=document.createElement('canvas');c.w
   x.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.flipY=tex.flipY;t.colorSpace=THREE.SRGBColorSpace;t.wrapS=tex.wrapS;t.wrapT=tex.wrapT;return t}
 const root=new THREE.Group();sc.add(root);
 const g=await new GLTFLoader().loadAsync('m/hx.glb');const o=g.scene;
-o.traverse(m=>{if(false){m.material.roughness=Math.min(m.material.roughness??1,.45);m.material.needsUpdate=true}});
+o.traverse(m=>{if(m.isMesh&&m.material){m.material.color&&m.material.color.setHex(0xdfe3e8);}if(false){m.material.roughness=Math.min(m.material.roughness??1,.45);m.material.needsUpdate=true}});
 const b=new THREE.Box3().setFromObject(o),sz=b.getSize(new THREE.Vector3()),ct=b.getCenter(new THREE.Vector3());
 const k=5.6/sz.x;o.position.set(-ct.x,-b.min.y,-ct.z);const wrap=new THREE.Group();wrap.add(o);wrap.scale.setScalar(k);wrap.rotation.y=0;
 const car=new THREE.Group();car.add(wrap);

@@ -96,6 +96,12 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .sec{margin-top:16px;border-top:4px solid var(--sc);padding-top:4px}.sec>h2{display:flex;gap:8px;align-items:center;font-size:17px;color:var(--sc)}
 .expl{margin:0 0 6px;font-size:12px;color:var(--mut)}
 .leg-car{background:#0f172ae6;color:#fff;border-radius:10px;padding:7px 10px;font:12px/1.5 system-ui;box-shadow:0 2px 8px #0006}.leg-car b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.03em;opacity:.85;margin-bottom:2px}.leg-car span{display:flex;align-items:center;gap:7px}.leg-car .cred{display:block;opacity:.6;font-size:9.5px;margin-top:3px;max-width:240px}.leg-car i{width:14px;height:10px;border-radius:50%;border:2px solid var(--ac);box-shadow:0 0 6px 2px var(--ac);background:var(--ac)}
+.mapa-grid{display:grid;grid-template-columns:1fr 320px;gap:10px}@media(max-width:900px){.mapa-grid{grid-template-columns:1fr}}
+#mapaViag{border:1px solid var(--line);border-radius:10px;padding:10px;max-height:62vh;overflow:auto;background:#fff}#mapaViag h3{margin:0 0 4px;font-size:14px}
+.vdia{margin:10px 0 4px;font-weight:700;font-size:12px;text-transform:capitalize;display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:2px}.vdia span{color:var(--mut);font-weight:600}
+.vitem{border:1px solid var(--line);border-radius:9px;padding:6px 8px;margin:5px 0;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:0 6px}.vitem:hover{background:#f1f5f9}.vitem.on{border-color:var(--brand);background:#eff6ff;box-shadow:0 0 0 2px #93c5fd}
+.vitem small{grid-column:1/3;color:var(--mut);font-size:11.5px}.vitem .vk{font-weight:800;color:#2563eb}
+.pino{background:none;border:0}.pino-i{transform:translate(-50%,-130%);white-space:nowrap;font:700 11px/1 system-ui;padding:4px 7px;border-radius:7px;color:#fff;box-shadow:0 1px 4px #0007}.pino-i.ini{background:#16a34a}.pino-i.fim{background:#dc2626}
 </style>
 </head>
 <body>
@@ -132,7 +138,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
   <main>
     <section id="a-vivo"></section>
     <section id="a-geral" class="hidden"></section>
-    <section id="a-mapa" class="hidden"><div class="flex" style="margin-bottom:6px"><span class="sub" id="mapaInfo"></span></div><div id="mapa"></div></section>
+    <section id="a-mapa" class="hidden"><div class="flex" style="margin-bottom:6px"><span class="sub" id="mapaInfo"></span></div><div class="mapa-grid"><div id="mapa"></div><aside id="mapaViag"></aside></div></section>
     <section id="a-gerencia" class="hidden"></section>
     <section id="a-graficos" class="hidden"></section>
     <section id="a-dados" class="hidden"></section>
@@ -490,13 +496,39 @@ function iconeCarro(d){const i=d.angulo==null?4:Math.round(d.angulo/22.5)%16,st=
 // legenda das cores do carro (vai em todo mapa que mostra o carro)
 function legendaCarro(mapa){const c=L.control({position:"bottomleft"});c.onAdd=()=>{const d=L.DomUtil.create("div","leg-car");
   d.innerHTML=`<b>Cor ao redor do carro</b><span><i style="--ac:#22c55e"></i>Verde: andando</span><span><i style="--ac:#3b82f6"></i>Azul: parada rápida no trajeto (sinal, trânsito), motor ligado</span><span><i style="--ac:#facc15"></i>Amarelo: parado no local há mais de 3 min, motor ligado</span><span><i style="--ac:#ef4444"></i>Vermelho: desligado</span><span><i style="--ac:#94a3b8"></i>Cinza: sem sinal há mais de 10 min</span><small class="cred">Modelo 3D: "Toyota Hilux Revo Prerunner 2021" de Asadawut.Kaewma, CC BY 4.0, adaptado</small>`;return d};c.addTo(mapa)}
+// ---- rotas percorridas: cada uma vai de ligar a ignição até desligar (ou ficar mais de 5 min sem dado ligado)
+let VIAG_SEL=null;
+function viagens(){const M=RESUMO.filter(m=>m.seg_lig>0),V=[];let cur=null;
+  for(const m of M){const t=+new Date(m.minuto);
+    if(!cur||t-cur.fimT>5*6e4){cur={ini:m.minuto,iniT:t,fimT:t+6e4,ms:[]};V.push(cur)}cur.ms.push(m);cur.fimT=t+6e4}
+  for(const v of V){let km=0,prev=null,pm=null;for(const m of v.ms){if(m.odo_gps!=null){if(prev!=null){const dk=(m.odo_gps-prev)/1000,dt=Math.max(1,(new Date(m.minuto)-new Date(pm))/6e4);if(dk>=0&&dk<=3*dt)km+=dk}prev=m.odo_gps;pm=m.minuto}}
+    v.km=km;v.vmax=Math.max(0,...v.ms.map(m=>m.vel_max||0));v.lenta=v.ms.reduce((s,m)=>s+(+m.seg_lenta||0),0)/60;v.mov=v.ms.reduce((s,m)=>s+(+m.seg_mov||0),0)/60;
+    const l=v.ms.map(litrosMin).filter(x=>x!=null);v.litros=l.length?l.reduce((a,b)=>a+b,0):null;v.dur=(v.fimT-v.iniT)/6e4;
+    const dia=new Date(v.iniT).toLocaleDateString("pt-BR",{timeZone:TZ,weekday:"short",day:"2-digit",month:"2-digit"});v.dia=dia;v.id=v.ini;
+    const ultimo=v.ms[v.ms.length-1];v.desligou=RESUMO.some(m=>+new Date(m.minuto)>=v.fimT-6e4&&+new Date(m.minuto)<=v.fimT+10*6e4&&m.ign===0)||ultimo.ign===0}
+  return V.filter(v=>v.mov>=0.5||v.km>=0.2)}
+function listaViagens(V){const el=$("mapaViag");if(!V.length){el.innerHTML=`<h3>Rotas percorridas</h3><p class="sub">Nenhuma rota no período. Escolha outro período lá em cima (até 30 dias).</p>`;return}
+  const porDia={};for(const v of V)(porDia[v.dia]=porDia[v.dia]||[]).push(v);
+  const tot=V.reduce((a,v)=>a+v.km,0);
+  el.innerHTML=`<h3>Rotas percorridas</h3><p class="sub">${V.length} rota${V.length>1?"s":""} · ${num(tot,1)} km. Cada rota vai de ligar até desligar a ignição. Clique para ver no mapa.</p>
+   <button class="btn sm ${VIAG_SEL?"":"p"}" id="vTodas">Ver todas</button>
+   ${Object.entries(porDia).reverse().map(([d,vs])=>`<div class="vdia">${esc(d)} <span>${num(vs.reduce((a,v)=>a+v.km,0),1)} km</span></div>`+vs.slice().reverse().map(v=>`<div class="vitem ${VIAG_SEL===v.id?"on":""}" data-v="${esc(v.id)}">
+     <b>${hm(v.iniT)} → ${hm(v.fimT)}</b><span class="vk">${num(v.km,1)} km</span>
+     <small>${dur(v.dur)} · máx ${v.vmax} km/h${v.litros!=null?" · ≈"+num(v.litros,1)+" l":""}${v.lenta>=1?" · "+dur(v.lenta)+" parado ligado":""}${v.desligou?" · 🔴 desligou":""}</small></div>`).join("")).join("")}`;
+  $("vTodas").onclick=()=>{VIAG_SEL=null;vMapa()};
+  el.querySelectorAll(".vitem").forEach(x=>x.onclick=()=>{VIAG_SEL=x.dataset.v;vMapa()});
+}
 function vMapa(silencioso){
   if(!MAPA){MAPA=L.map("mapa").setView([-3.0,-47.4],11);
     L.tileLayer("https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}.jpg?key="+MAPTILER_KEY,{maxZoom:20,attribution:"© MapTiler © OpenStreetMap"}).addTo(MAPA);
     CAM=L.layerGroup().addTo(MAPA);legendaCarro(MAPA);}
   setTimeout(()=>MAPA.invalidateSize(),50);
   CAM.clearLayers();
-  const pts=pontosMapa();
+  const VV=viagens();listaViagens(VV);const vs=VV.find(v=>v.id===VIAG_SEL);
+  let pts=pontosMapa();if(vs)pts=pts.filter(p=>{const t=+new Date(p.ts);return t>=vs.iniT-6e4&&t<=vs.fimT+6e4});
+  if(vs&&pts.length){const a=pts[0],b=pts[pts.length-1];
+    L.marker([a.lat,a.lon],{icon:L.divIcon({className:"pino",html:`<div class="pino-i ini">▶ Saída ${hm(vs.iniT)}</div>`,iconSize:null})}).addTo(CAM);
+    L.marker([b.lat,b.lon],{icon:L.divIcon({className:"pino",html:`<div class="pino-i fim">■ ${vs.desligou?"Desligou":"Fim"} ${hm(vs.fimT)}</div>`,iconSize:null})}).addTo(CAM);}
   const cor=v=>v==null?"#94a3b8":v<5?"#64748b":v<40?"#16a34a":v<60?"#ca8a04":v<80?"#ea580c":"#dc2626";
   let run=null,runCor=null;
   const fecha=()=>{if(run&&run.length>1)L.polyline(run,{color:runCor,weight:4,opacity:.9}).addTo(CAM)};
@@ -508,7 +540,8 @@ function vMapa(silencioso){
     L.circleMarker([r.lat,r.lon],{radius:7,color:"#fff",weight:2,fillColor:"#dc2626",fillOpacity:1}).bindPopup(`<b>${esc(NOME_EV(r.evento))}</b><br>${dh(r.ts)}<br>${esc(valor(r.evento,r.io[r.evento]).txt)} · ${r.vel} km/h`).addTo(CAM);
   const d=DEV();
   if(d&&d.lat){L.marker([d.lat,d.lon],{icon:iconeCarro(d),zIndexOffset:1000}).bindPopup(`<b>${esc(d.nome||d.imei)}</b><br>${dh(d.ts)}<br>${d.vel} km/h · ${d.sats} satélites`).addTo(CAM);
-    if(!silencioso){if(pts.length>1)MAPA.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[30,30]});else MAPA.setView([d.lat,d.lon],15)}
+    if(vs&&pts.length>1&&!silencioso){MAPA.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[40,40]})}
+    else if(!silencioso){if(pts.length>1)MAPA.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[30,30]});else MAPA.setView([d.lat,d.lon],15)}
     else if(ls.get("tf_tlt_seguir"))MAPA.panTo([d.lat,d.lon]);}
   $("mapaInfo").innerHTML=`<label><input type="checkbox" id="cSeguir" ${ls.get("tf_tlt_seguir")?"checked":""}> seguir o carro</label> · ${num(pts.length)} pontos · cor = velocidade: <span style="color:#64748b">■ parado</span> <span style="color:#16a34a">■ até 40</span> <span style="color:#ca8a04">■ 40–60</span> <span style="color:#ea580c">■ 60–80</span> <span style="color:#dc2626">■ acima de 80</span> · ● vermelho = evento`;
   $("cSeguir").onchange=e=>ls.set("tf_tlt_seguir",e.target.checked);
