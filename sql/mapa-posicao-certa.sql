@@ -64,7 +64,7 @@ begin
       pos0 as (
         -- s = última amostra do celular (sinal); g = último ponto GPS de verdade (amostra normal COM velocidade)
         select public.normaliza_tag(s.device_name) as frota, s.device_name, s.ts,
-               s.lat::float8 as s_lat, s.lon::float8 as s_lon, s.speed_kmh, s.battery_pct, s.plugged,
+               s.lat::float8 as s_lat, s.lon::float8 as s_lon, case when s.app_version is null then null else s.speed_kmh end as speed_kmh, s.battery_pct, s.plugged,
                g.ts as g_ts, g.lat::float8 as g_lat, g.lon::float8 as g_lon
         from dev cross join lateral (
           select * from samples x
