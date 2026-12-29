@@ -106,6 +106,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .mot-c{cursor:pointer}.mot-c:hover{background:#f1f5f9}.mot-c.on{box-shadow:0 0 0 3px #93c5fd}.mot-l{cursor:pointer}.mot-l:hover{background:#f1f5f9}.vermapa{float:right;color:#2563eb;font-size:12px}.mot-det h4{margin:12px 0 6px;font-size:13px}.barras-d span small{display:block;color:var(--mut);font-size:11.5px}.barras-d div{display:grid;grid-template-columns:minmax(220px,38%) 1fr 50px;gap:8px;align-items:center;margin:3px 0;font-size:13px}.barras-d i{height:12px;background:#ef4444;border-radius:6px;display:block}.dif{margin:4px 0;padding-left:18px;font-size:13px}.dif .pior{color:#b91c1c}.dif .melhor{color:#15803d}.tb{border-collapse:collapse;font-size:13px;margin-top:6px}.tb td,.tb th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:left}
 .mgrid{display:grid;grid-template-columns:minmax(320px,480px) 1fr;gap:18px;align-items:start}@media(max-width:900px){.mgrid{grid-template-columns:1fr}}.mgrid h4 small{color:var(--mut);font-weight:400}.leg2{display:flex;gap:14px;justify-content:center;font-size:12px}.leg2 i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.cmp{display:grid;grid-template-columns:110px 1fr 120px;gap:8px;align-items:center;font-size:12.5px;margin:4px 0;opacity:.6}.cmp.on{opacity:1;font-weight:700}.cmp i{height:16px;border-radius:5px;display:block}.desg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.desg div{border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.desg b{font-size:22px;display:block}.desg span{font-size:12px;display:block}.desg small{color:var(--mut);font-size:11px}.dicas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}.dicas>div{display:flex;gap:10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:10px}.dicas>div>span{font-size:22px}.dicas b{display:block;font-size:13.5px}.dicas small{color:#334155;font-size:12.5px}.mot-l small{display:block}
 .pilha{display:flex;height:34px;border-radius:9px;overflow:hidden;background:#e2e8f0}.pilha i{display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal}.pilha b{font-size:14px}
+.dd-ok{cursor:pointer;transition:box-shadow .15s}.dd-ok:hover{box-shadow:0 0 0 2px #bfdbfe}.dd-on{box-shadow:0 0 0 3px #3b82f6!important}.dd{grid-column:1/-1;border:2px solid #3b82f6;background:#f8fbff;border-radius:12px;padding:10px 12px;margin:8px 0 12px}.dd h3{margin:0;font-size:14px}.dd-tb{width:100%}.dd-tb tr[data-viag]{cursor:pointer}.dd-tb tr[data-viag]:hover{background:#eef4ff}.dd-tb .tot td{font-weight:700;border-top:2px solid var(--line)}.dd-tb .vermapa{float:none;text-align:right}.dd-tb td{white-space:nowrap}.mchip{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -723,6 +724,44 @@ function diezelOnde(t,preco){if(!t.lMaf)return `<div class="chart"><h3>Para onde
    <div class="pilha"><i style="width:${100-pp}%;background:#16a34a"><b>${num(and,1)} l</b></i><i style="width:${pp}%;background:#f59e0b">${pp>=12?`<b>${num(par,1)} l</b>`:""}</i></div>
    <div class="leg2" style="justify-content:flex-start;margin:6px 0 12px"><span><i style="background:#16a34a"></i>Andando ${num(100-pp)}%</span><span><i style="background:#f59e0b"></i>Parado com motor ligado ${num(pp)}% · R$ ${num(par*preco,2)}</span></div>
    ${V.length?`<h3 style="font-size:13px">Diesel por rota</h3>${V.map(v=>`<div class="cmp on"><span>${hm(v.iniT)}${v.mot?` <em class="mchip" style="background:${COR_MOT[(v.mot-1)%10]}">M${v.mot}</em>`:""}</span><i style="width:${Math.max(3,100*v.litros/mx)}%;background:#0891b2"></i><b>${num(v.litros,1)} l · ${num(v.km,1)} km</b></div>`).join("")}`:""}</div>`}
+// ---- drill-down de cada número do Executivo: clicar abre embaixo a lista por rota + de onde vem o dado
+const F_DIESEL="Diesel: o rastreador lê pela tomada OBD o ar que entra no motor (sensor MAF). Diesel queima ~1 g para cada 25 g de ar; 832 g = 1 litro. Depois de 50 km rodados no período, o total passa a ser a queda do nível do tanque (também da OBD).";
+const F_IGN="Motor ligado = ignição do rastreador (entrada de ignição). Parado = velocidade do GPS abaixo de 3 km/h.";
+const DD={
+ "Nota do motorista":{f:"Começa em 100 e perde pontos por marcha lenta, fora da faixa econômica, RPM alto, velocidade e bruscas (ver 'Como cada número é calculado' no fim da página).",c:"Nota",v:(t)=>t.nota??"—"},
+ "Nota":{alias:"Nota do motorista"},
+ "Rodou":{f:"Odômetro do GPS do rastreador, somado minuto a minuto (saltos impossíveis são ignorados).",c:"km",v:(t,v)=>num(v.km,1)+" km",tot:V=>num(V.reduce((a,v)=>a+v.km,0),1)+" km"},
+ "Consumo médio":{f:"km rodados ÷ diesel gasto. "+F_DIESEL,c:"km/l",v:t=>t.kml?num(t.kml,1)+" km/l":"—"},
+ "km por litro":{alias:"Consumo médio"},
+ "Diesel gasto":{f:F_DIESEL,c:"Diesel",v:t=>t.litros!=null?num(t.litros,2)+" l":"—",tot:V=>num(V.reduce((a,v)=>a+(v.perf.t.litros||0),0),1)+" l"},
+ "Custo estimado":{f:"Diesel gasto × preço do litro digitado no topo. "+F_DIESEL,c:"Custo",v:t=>t.litros!=null?"R$ "+num(t.litros*PRECO(),2):"—",tot:V=>"R$ "+num(V.reduce((a,v)=>a+(v.perf.t.litros||0),0)*PRECO(),2)},
+ "Litros por hora ligado":{f:"Diesel gasto ÷ horas com motor ligado. "+F_IGN,c:"l/h",v:t=>t.lph?num(t.lph,1)+" l/h":"—"},
+ "Gasto parado ligado":{f:"Diesel queimado nos minutos com motor ligado e carro parado. "+F_IGN,c:"Parado ligado",v:t=>`${dur(t.lenta)} · ${num(t.lLenta||0,2)} l`,tot:V=>num(V.reduce((a,v)=>a+(v.perf.t.lLenta||0),0),2)+" l"},
+ "Marcha lenta":{alias:"Gasto parado ligado"},"Parado ligado":{alias:"Gasto parado ligado"},
+ "Tanque agora":{f:"Nível de combustível lido pela OBD (o mesmo do painel do carro), último valor recebido. Abaixo: nível no começo e no fim de cada rota.",c:"Tanque início → fim",v:(t,v)=>{const a=v.ms.find(m=>m.comb_l!=null),b=[...v.ms].reverse().find(m=>m.comb_l!=null);return a&&b?num(a.comb_l,1)+" → "+num(b.comb_l,1)+" l":"—"}},
+ "Abastecimento":{alias:"Tanque agora"},
+ "Faixa econômica":{f:"Tempo andando com RPM (lido da OBD) entre 1.000 e 2.200.",c:"Na faixa",v:t=>t.mov?num(t.pEco)+"% · "+dur(t.eco):"—"},
+ "Picos de RPM":{f:"Minutos com RPM (OBD) acima de 3.000.",c:"Acima de 3.000",v:t=>`${t.picos||0} min · máx ${num(t.rpmmax||0)} rpm`},
+ "Arrancadas bruscas":{f:"Velocidade do GPS subindo 10 km/h ou mais em 1 segundo (registros a até 3 s um do outro).",c:"Arrancadas",v:t=>t.acel,tot:V=>V.reduce((a,v)=>a+v.perf.t.acel,0)},
+ "Freadas bruscas":{f:"Velocidade do GPS caindo 12 km/h ou mais em 1 segundo (registros a até 3 s um do outro).",c:"Freadas",v:t=>t.freio,tot:V=>V.reduce((a,v)=>a+v.perf.t.freio,0)},
+ "Velocidade":{f:"Velocidade do GPS do rastreador.",c:"Média · máxima",v:t=>`${t.vmed!=null?num(t.vmed):"—"} · ${t.vmax} km/h${t.v80?` · ${num(t.v80,1)} min >80`:""}`},
+ "Máxima":{f:"Temperatura do líquido de arrefecimento do motor, lida pela OBD.",c:"Temperatura máx",v:t=>t.tmax>-99?t.tmax+" °C":"—"},
+ "Média ligado":{alias:"Máxima"},"Minutos acima de 100 °C":{alias:"Máxima"},
+ "Andando com motor frio":{f:"Minutos andando com a temperatura do motor (OBD) abaixo de 70 °C.",c:"Motor frio",v:t=>(t.tFrio||0)+" min"}};
+const PRECO=()=>+(ls.get("tf_tlt_preco")||6.2);
+let DD_ABERTO=null;
+function ligarDrill(){const raiz=$("a-gerencia");
+  raiz.querySelectorAll(".kpi:not(.mot-c),.topo .nota").forEach(el=>{const tit=(el.querySelector("span")||{}).textContent?.trim();let d=DD[tit];if(d&&d.alias)d=DD[d.alias];if(!d||el.closest(".mot-det"))return;
+    el.classList.add("dd-ok");el.title="Clique para ver de onde vem";
+    el.onclick=e=>{if(e.target.closest("input"))return;const box=el.closest(".topo")||el.closest(".kpis,.kpis4");raiz.querySelectorAll(".dd").forEach(x=>x.remove());raiz.querySelectorAll(".dd-on").forEach(x=>x.classList.remove("dd-on"));
+      if(DD_ABERTO===tit){DD_ABERTO=null;return}DD_ABERTO=tit;el.classList.add("dd-on");box.insertAdjacentHTML("afterend",drill(tit,d))}});
+  if(DD_ABERTO){const el=[...raiz.querySelectorAll(".dd-ok")].find(x=>x.querySelector("span").textContent.trim()===DD_ABERTO);if(el){DD_ABERTO=null;el.onclick({target:el})}}}
+function drill(tit,d){const V=viagens();motoristas(V);V.sort((a,b)=>b.iniT-a.iniT);
+  return `<div class="dd"><div class="flex"><h3>🔎 ${esc(tit)}: de onde vem</h3><button class="btn sm" data-ddf>✕ fechar</button></div><p class="sub">${d.f}</p>
+   ${V.length?`<table class="tb dd-tb"><tr><th>Dia</th><th>Rota</th><th>Motorista</th><th>km</th><th>${d.c}</th><th></th></tr>${V.map(v=>`<tr data-viag="${esc(v.id)}"><td>${esc(v.dia)}</td><td>${hm(v.iniT)} → ${hm(v.fimT)}</td><td>${v.mot?`<em class="mchip" style="background:${COR_MOT[(v.mot-1)%10]}">Motorista ${v.mot}</em>`:"—"}</td><td>${num(v.km,1)}</td><td><b>${d.v(v.perf.t,v)}</b></td><td class="vermapa">🗺️ mapa</td></tr>`).join("")}
+   ${d.tot?`<tr class="tot"><td colspan="3">Total das rotas</td><td>${num(V.reduce((a,v)=>a+v.km,0),1)}</td><td><b>${d.tot(V)}</b></td><td></td></tr>`:""}</table>
+   <p class="sub" style="font-size:11.5px">Rota = de ligar até desligar a ignição. O número do topo vale para o período inteiro escolhido, então pode diferir um pouco da soma das rotas (minutos fora de rota, rotas que começaram antes do período).</p>`:`<p class="sub">Nenhuma rota no período.</p>`}</div>`}
+document.addEventListener("click",e=>{if(e.target.closest("[data-ddf]")){DD_ABERTO=null;document.querySelectorAll(".dd").forEach(x=>x.remove());document.querySelectorAll(".dd-on").forEach(x=>x.classList.remove("dd-on"))}});
 function vGerencia(){
   GRAF=[];
   if(!RESUMO.length){$("a-gerencia").innerHTML=`<div class="vazio">Sem resumo no período. O resumo por minuto é montado a cada 2 minutos a partir dos registros que chegam.</div>`;return}
@@ -790,6 +829,7 @@ function vGerencia(){
    <p><b>Tempo</b>: cada registro vale o tempo até o próximo, no máximo 15 s; buraco maior não é contado. <b>Distância</b>: odômetro do rastreador minuto a minuto. <b>Bruscas</b>: variação da velocidade entre registros a até 3 s de distância.</p>
   </details>`;
   $("iPreco").onchange=e=>{const v=+e.target.value;if(v>0){ls.set("tf_tlt_preco",v);vGerencia()}};
+  ligarDrill();
   ligarHover();
 }
 
