@@ -741,7 +741,7 @@ function vGerencia(){
    <div class="kpis4">
     ${kpi("🛣️","Rodou",num(t.km,1)+" km",`${dur(t.mov)} andando`)}
     ${kpi("⛽","Consumo médio",t.kml?num(t.kml,1)+" km/l":"—",t.l100?num(t.l100,1)+" l a cada 100 km":"precisa rodar uns km","big")}
-    ${kpi("🧪","Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.fonteL)}
+    ${kpi("💧","Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.fonteL)}
     ${kpi("💰","Custo estimado",custo!=null?"R$ "+num(custo,2):"—",`diesel a R$ <input id="iPreco" type="number" step="0.01" min="1" value="${preco.toFixed(2)}">/l`)}
    </div>
   </div>
