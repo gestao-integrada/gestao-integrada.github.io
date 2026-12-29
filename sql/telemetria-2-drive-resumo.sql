@@ -199,3 +199,53 @@ select public.tlt_resumir(now() - interval '7 days');
 notify pgrst, 'reload schema';
 select 'Telemetria parte 2 pronta' as status, (select count(*) from public.tlt_minutos) as minutos_resumidos,
   pg_size_pretty(pg_database_size(current_database())) as banco;
+
+-- =====================================================================================================
+-- ESPAÇO DO BANCO FREE (29/12): totem 3 dias + embarques com mais de 60 dias vão para o Drive (mesmo robô)
+-- =====================================================================================================
+select cron.unschedule(jobid) from cron.job where jobname = 'totem-3-dias';
+select cron.schedule('totem-3-dias', '35 * * * *', $c$delete from public.totem_amostras where ts < now() - interval '3 days'$c$);
+
+create table if not exists public.emb_arq (
+  dia date primary key, linhas int, bytes bigint, arquivo_id text, link text, arquivado_em timestamptz not null default now()
+);
+alter table public.emb_arq enable row level security;
+revoke all on public.emb_arq from anon, authenticated;
+
+create or replace function public.emb_arq_pendentes(p_chave text) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _arq_chave(p_chave);
+  return json_build_object('pasta', 'Monitor Frota - embarques',
+    'dias', coalesce((select json_agg(d order by d) from (
+      select distinct data_local d from embarques
+      where data_local < (now() at time zone 'America/Belem')::date - 60
+        and data_local not in (select dia from emb_arq) order by 1 limit 20) x), '[]'::json));
+end $$;
+
+create or replace function public.emb_arq_pagina(p_chave text, p_dia date, p_depois text default '', p_limite int default 3000) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _arq_chave(p_chave);
+  return (select json_build_object('linhas', coalesce(json_agg(to_jsonb(e) order by e.id), '[]'::json), 'ultimo', max(e.id))
+    from (select * from embarques where data_local = p_dia and id > coalesce(p_depois, '') order by id
+          limit least(greatest(p_limite, 100), 6000)) e);
+end $$;
+
+create or replace function public.emb_arq_marcar(p_chave text, p_dia date, p_linhas int, p_bytes bigint, p_arquivo_id text, p_link text) returns text
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  perform _arq_chave(p_chave);
+  select count(*) into n from embarques where data_local = p_dia;
+  if coalesce(p_linhas, 0) < 1 or coalesce(p_arquivo_id, '') = '' then raise exception 'Arquivo vazio, não marquei.'; end if;
+  if p_linhas < n then raise exception 'Arquivo com % linhas, banco tem %; não apaguei.', p_linhas, n; end if;
+  insert into emb_arq (dia, linhas, bytes, arquivo_id, link) values (p_dia, p_linhas, p_bytes, p_arquivo_id, p_link)
+  on conflict (dia) do update set linhas = excluded.linhas, bytes = excluded.bytes, arquivo_id = excluded.arquivo_id,
+    link = excluded.link, arquivado_em = now();
+  delete from embarques where data_local = p_dia;   -- só depois do arquivo salvo e conferido (mesma quantidade)
+  return 'ok';
+end $$;
+grant execute on function public.emb_arq_pendentes(text), public.emb_arq_pagina(text, date, text, int),
+  public.emb_arq_marcar(text, date, int, bigint, text, text) to anon;
+notify pgrst, 'reload schema';

@@ -46,12 +46,45 @@ function arquivarTelemetria() {
   }
 }
 
+/** Embarques com mais de 60 dias: 1 arquivo por dia na pasta "Monitor Frota - embarques"; o banco só apaga
+ *  o dia depois que o arquivo salvo tem a mesma quantidade de linhas. */
+function arquivarEmbarques() {
+  const inicio = Date.now();
+  const p = rpc_('emb_arq_pendentes', { p_chave: CHAVE });
+  if (!p || !p.dias || !p.dias.length) return;
+  const pasta = pastaArquivo_(p.pasta || 'Monitor Frota - embarques');
+  for (const dia of p.dias) {
+    if (Date.now() - inicio > 4 * 60 * 1000) break;
+    const linhas = [];
+    let depois = '', cab = null;
+    while (true) {
+      const r = rpc_('emb_arq_pagina', { p_chave: CHAVE, p_dia: dia, p_depois: depois, p_limite: 3000 });
+      const lote = (r && r.linhas) || [];
+      if (!lote.length) break;
+      if (!cab) cab = Object.keys(lote[0]);
+      lote.forEach(o => linhas.push(cab.map(k => csv_(o[k])).join(',')));
+      depois = r.ultimo;
+      if (lote.length < 3000) break;
+    }
+    if (!linhas.length) continue;
+    const nome = 'embarques-' + dia + '.csv';
+    const gz = Utilities.gzip(Utilities.newBlob(cab.join(',') + '\n' + linhas.join('\n') + '\n', 'text/csv', nome), nome + '.gz');
+    apagarIguais_(pasta, nome + '.gz');
+    const arq = pasta.createFile(gz);
+    rpc_('emb_arq_marcar', { p_chave: CHAVE, p_dia: dia, p_linhas: linhas.length, p_bytes: arq.getSize(),
+                             p_arquivo_id: arq.getId(), p_link: arq.getUrl() });
+    console.log('Embarques ' + dia + ': ' + linhas.length + ' linhas');
+  }
+}
+
 /** Execute UMA vez: cria o disparo a cada 10 minutos e já arquiva o que der. */
 function instalarTelemetria() {
   ScriptApp.getProjectTriggers()
-    .filter(t => t.getHandlerFunction() === 'arquivarTelemetria')
+    .filter(t => ['arquivarTelemetria', 'arquivarEmbarques'].includes(t.getHandlerFunction()))
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('arquivarTelemetria').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('arquivarEmbarques').timeBased().everyHours(6).create();
   arquivarTelemetria();
+  arquivarEmbarques();
   console.log('Arquivo da telemetria instalado.');
 }
