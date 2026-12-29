@@ -104,6 +104,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .pino{background:none;border:0}.pino-i{transform:translate(-50%,-130%);white-space:nowrap;font:700 11px/1 system-ui;padding:4px 7px;border-radius:7px;color:#fff;box-shadow:0 1px 4px #0007}.pino-i.ini{background:#16a34a}.pino-i.fim{background:#dc2626}
 .mchip{font-style:normal;color:#fff;font-size:10.5px;padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:1px}.mot-l{padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}.mot-l i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.mot-l small{color:var(--mut)}
 .mot-c{cursor:pointer}.mot-c:hover{background:#f1f5f9}.mot-c.on{box-shadow:0 0 0 3px #93c5fd}.mot-l{cursor:pointer}.mot-l:hover{background:#f1f5f9}.vermapa{float:right;color:#2563eb;font-size:12px}.mot-det h4{margin:12px 0 6px;font-size:13px}.barras-d span small{display:block;color:var(--mut);font-size:11.5px}.barras-d div{display:grid;grid-template-columns:minmax(220px,38%) 1fr 50px;gap:8px;align-items:center;margin:3px 0;font-size:13px}.barras-d i{height:12px;background:#ef4444;border-radius:6px;display:block}.dif{margin:4px 0;padding-left:18px;font-size:13px}.dif .pior{color:#b91c1c}.dif .melhor{color:#15803d}.tb{border-collapse:collapse;font-size:13px;margin-top:6px}.tb td,.tb th{border-bottom:1px solid var(--line);padding:4px 10px;text-align:left}
+.mgrid{display:grid;grid-template-columns:minmax(320px,480px) 1fr;gap:18px;align-items:start}@media(max-width:900px){.mgrid{grid-template-columns:1fr}}.mgrid h4 small{color:var(--mut);font-weight:400}.leg2{display:flex;gap:14px;justify-content:center;font-size:12px}.leg2 i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.cmp{display:grid;grid-template-columns:90px 1fr 80px;gap:8px;align-items:center;font-size:12.5px;margin:4px 0;opacity:.6}.cmp.on{opacity:1;font-weight:700}.cmp i{height:16px;border-radius:5px;display:block}.desg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.desg div{border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.desg b{font-size:22px;display:block}.desg span{font-size:12px;display:block}.desg small{color:var(--mut);font-size:11px}.dicas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}.dicas>div{display:flex;gap:10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:10px}.dicas>div>span{font-size:22px}.dicas b{display:block;font-size:13.5px}.dicas small{color:#334155;font-size:12.5px}.mot-l small{display:block}
 </style>
 </head>
 <body>
@@ -661,17 +662,58 @@ function secMotoristas(){const V=viagens(),G=motoristas(V);
    <div class="kpis">${ord.map(g=>`<div class="kpi mot-c ${g.n===MOT_SEL?"on":""}" data-mot="${g.n}" style="border-left:5px solid ${COR_MOT[(g.n-1)%10]}"><div class="ki">🧑‍✈️</div><div><span>Motorista ${g.n}</span><b>Nota ${g.t.nota??"—"}</b><small>${g.vs.length} rota${g.vs.length>1?"s":""} · ${num(g.km,1)} km${g.t.kml?" · "+num(g.t.kml,1)+" km/l":""}</small></div></div>`).join("")}</div>
    ${sel?detMotorista(sel,G):`<div class="chart"><h3>Quem dirigiu cada rota</h3>${V.filter(v=>v.mot).sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,true)).join("")}</div>`}`}
 function linhaRota(v,comMot){const d=v.perf.t.desc.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,2);
-  return `<div class="mot-l" data-viag="${esc(v.id)}" title="Ver no mapa"><i style="background:${COR_MOT[(v.mot-1)%10]}"></i>${comMot?`<b>Motorista ${v.mot}</b> `:""}${esc(v.dia)} ${hm(v.iniT)} → ${hm(v.fimT)} · ${num(v.km,1)} km · <b>nota ${v.perf.t.nota??"—"}</b>${d.length?` <small>perdeu em: ${d.map(x=>x[0]+" −"+num(x[1])).join(", ")}</small>`:""} <small>${v.curta?"(rota curta: mesmo motorista da rota mais próxima)":v.semelhanca==null?"(1ª rota desse jeito)":"(parecido "+v.semelhanca+"%)"}</small> <span class="vermapa">🗺️ ver no mapa</span></div>`}
+  return `<div class="mot-l" data-viag="${esc(v.id)}" title="Ver no mapa"><span class="vermapa">🗺️ ver no mapa</span><i style="background:${COR_MOT[(v.mot-1)%10]}"></i>${comMot?`<b>Motorista ${v.mot}</b> `:""}${esc(v.dia)} ${hm(v.iniT)} → ${hm(v.fimT)} · ${num(v.km,1)} km · <b>nota ${v.perf.t.nota??"—"}</b>${d.length?` <small>perdeu em: ${d.map(x=>x[0]+" −"+num(x[1])).join(", ")}</small>`:""} <small>${v.curta?"(rota curta: mesmo motorista da rota mais próxima)":v.semelhanca==null?"(1ª rota desse jeito)":"(parecido "+v.semelhanca+"%)"}</small></div>`}
 function motivo(n,t){const p=(a,b)=>b?num(100*a/b)+"%":"—";return n==="Marcha lenta"?`${num(t.lenta)} min parado ligado (${p(t.lenta,t.lig)} do tempo ligado; tolerância 20%)`:n==="Fora da faixa econômica"?`só ${p(t.eco,t.mov)} do tempo andando na faixa econômica (meta 60%)`:n==="RPM alto"?`${num(t.alto,1)} min com motor acima de 3.000 rpm`:n==="Velocidade"?`${num(t.v80,1)} min acima de 80 km/h${t.v100?", "+num(t.v100,1)+" min acima de 100":""} · máx ${t.vmax} km/h`:n==="Bruscas"?`${t.acel} arrancada${t.acel==1?"":"s"} e ${t.freio} freada${t.freio==1?"":"s"} fortes em ${num(t.km||0,1)} km`:""}
-function detMotorista(g,G){const out=G.filter(x=>x!==g),ref=out.length?NOMES_F.map((_,i)=>out.reduce((a,x)=>a+x.f[i]*x.vs.length,0)/out.reduce((a,x)=>a+x.vs.length,0)):null;
-  const desc=g.t.desc.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]);
-  const dif=[];if(ref)NOMES_F.forEach((nm,i)=>{if(!DIR_F[i])return;const d=(g.f[i]-ref[i])*DIR_F[i],tol=[80,3,5,0,0.4,5,5][i];if(Math.abs(d)>tol)dif.push([nm,d<0,i])});
-  return `<div class="chart mot-det" style="border-top:4px solid ${COR_MOT[(g.n-1)%10]}"><div class="flex"><h3>Motorista ${g.n} · nota ${g.t.nota??"—"}</h3><button class="btn sm" data-mot="0">✕ fechar</button></div>
-   <h4>O que tirou pontos da nota (começa em 100)</h4>
-   ${desc.length?`<div class="barras-d">${desc.map(x=>`<div><span>${esc(x[0])}<small>${motivo(x[0],g.t)}</small></span><i style="width:${Math.min(100,x[1]*5)}%"></i><b>−${num(x[1],1)}</b></div>`).join("")}</div>`:`<p class="sub">Nada relevante: dirigiu dentro do esperado.</p>`}
-   ${ref?`<h4>O que ele faz de diferente dos outros</h4>${dif.length?`<ul class="dif">${dif.map(([nm,pior,i])=>`<li class="${pior?"pior":"melhor"}">${pior?"⚠️ Pior":"✅ Melhor"} em <b>${nm}</b>: ${UN_F[i](g.f[i])} contra ${UN_F[i](ref[i])} dos outros</li>`).join("")}</ul>`:`<p class="sub">Muito parecido com os outros.</p>`}
-   <table class="tb"><tr><th>Item</th><th>Motorista ${g.n}</th><th>Média dos outros</th></tr>${NOMES_F.map((nm,i)=>`<tr><td>${nm}</td><td><b>${UN_F[i](g.f[i])}</b></td><td>${UN_F[i](ref[i])}</td></tr>`).join("")}</table>`:`<p class="sub">Só tem um motorista no período, então não dá para comparar com outro.</p>`}
-   <h4>Rotas dele (${g.vs.length}) · clique para ver no mapa</h4>${g.vs.slice().sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,false)).join("")}</div>`}
+// ---- ficha do motorista: perfil (radar), combustível, paradas ligado e dicas
+const EIXOS=[["Pouca marcha lenta","Marcha lenta",20],["Faixa econômica","Fora da faixa econômica",15],["Rotação controlada","RPM alto",15],["Velocidade","Velocidade",20],["Suavidade","Bruscas",30]];
+function notasEixo(g,kmlMax){const d=Object.fromEntries(g.t.desc);const r=EIXOS.map(([_,k,mx])=>Math.round(100-100*(d[k]||0)/mx));r.push(g.t.kml&&kmlMax?Math.round(100*g.t.kml/kmlMax):null);return r}
+function radar(series,val){const W=580,H=400,cx=W/2,cy=H/2+4,R=130,n=6,nomes=[...EIXOS.map(e=>e[0]),"Consumo"];
+  const P=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n,r=R*Math.max(0,Math.min(100,v??0))/100;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]};
+  let g="";for(const k of [25,50,75,100])g+=`<polygon points="${[...Array(n)].map((_,i)=>P(i,k).join(",")).join(" ")}" fill="none" stroke="#e2e8f0"/>`;
+  nomes.forEach((nm,i)=>{const [x,y]=P(i,100),[lx,ly]=P(i,118);g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e2e8f0"/><text x="${lx}" y="${ly}" font-size="14" font-weight="600" text-anchor="${Math.abs(lx-cx)<8?"middle":lx<cx?"end":"start"}" dominant-baseline="middle" fill="#334155">${nm}${val&&val[i]!=null?` <tspan font-weight="800" fill="${val[i]>=80?"#15803d":val[i]>=60?"#b45309":"#b91c1c"}">${val[i]}</tspan>`:""}</text>`});
+  for(const s of series)g+=`<polygon points="${s.v.map((v,i)=>P(i,v).join(",")).join(" ")}" fill="${s.cor}" fill-opacity="${s.op}" stroke="${s.cor}" stroke-width="2.5" ${s.tr?'stroke-dasharray="5 4"':""}/>`+s.v.map((v,i)=>s.tr?"":`<circle cx="${P(i,v)[0]}" cy="${P(i,v)[1]}" r="3.5" fill="${s.cor}"/>`).join("");
+  return `<svg class="radar" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-width:480px;max-height:none">${g}</svg>`}
+function paradasLigado(g){const E=[];for(const v of g.vs){let run=[];const fim=()=>{if(run.length>=3){const ini=+new Date(run[0].minuto),pos=(ini-v.iniT)/Math.max(1,v.fimT-v.iniT);
+      const l=run.map(litrosMin).filter(x=>x!=null).reduce((a,b)=>a+b,0);E.push({v,ini,min:run.length,l,onde:run.length&&run[0].lat?[run[0].lat,run[0].lon]:null,
+        motivo:pos<0.15?"logo depois de ligar: aquecendo o motor ou esperando para sair":pos>0.8?"antes de desligar: esperando alguém ou o ar-condicionado ligado":"no meio da rota: espera em portaria, carga/descarga ou trânsito parado"})}run=[]};
+    for(const m of v.ms){if((+m.seg_lenta||0)>=40&&(+m.seg_mov||0)<15)run.push(m);else fim()}fim()}
+  return E.sort((a,b)=>b.min-a.min)}
+function detMotorista(g,G){const preco=+(ls.get("tf_tlt_preco")||6.2),cor=COR_MOT[(g.n-1)%10],t=g.t,out=G.filter(x=>x!==g);
+  const kmls=G.map(x=>x.t.kml).filter(x=>x),kmlMax=kmls.length?Math.max(...kmls):null,melhor=G.find(x=>x.t.kml===kmlMax);
+  const eu=notasEixo(g,kmlMax),outros=out.length?eu.map((_,i)=>{const a=out.map(x=>notasEixo(x,kmlMax)[i]).filter(v=>v!=null);return a.length?a.reduce((p,q)=>p+q,0)/a.length:null}):null;
+  const kmlOut=out.filter(x=>x.t.kml).length?out.reduce((a,x)=>a+(x.t.kml?x.t.litros:0),0)&&out.reduce((a,x)=>a+(x.t.kml?x.km:0),0)/out.reduce((a,x)=>a+(x.t.kml?x.t.litros:0),0):null;
+  const PL=paradasLigado(g),lParadas=PL.reduce((a,p)=>a+p.l,0),minParadas=PL.reduce((a,p)=>a+p.min,0);
+  const lAMais=t.kml&&kmlMax&&g!==melhor?Math.max(0,t.litros-g.km/kmlMax):0;
+  const R$=v=>"R$ "+num(v*preco,2);
+  const dicas=[];
+  if(minParadas>=3)dicas.push(["⏸️",`Desligar o motor em paradas de mais de 3 min`,`${PL.length} parada${PL.length>1?"s":""} ligado somando ${dur(minParadas)} → ≈${num(lParadas,1)} l (${R$(lParadas)}) que dava para economizar.`]);
+  if(lAMais>0.2)dicas.push(["⛽",`Dirigir como o Motorista ${melhor.n}, que fez ${num(kmlMax,1)} km/l`,`Teria gasto ≈${num(lAMais,1)} l a menos (${R$(lAMais)}) nessas rotas.`]);
+  if(t.pAlto>2)dicas.push(["⚙️","Trocar de marcha mais cedo (antes de 2.500 rpm)",`${num(t.pAlto,1)}% do tempo andando acima de 3.000 rpm. Rotação alta gasta mais diesel e força o motor.`]);
+  if(t.pEco<60&&t.mov>5)dicas.push(["🌱","Ficar mais tempo na faixa econômica (1.200 a 2.200 rpm)",`Hoje fica ${num(t.pEco)}% do tempo nela; a meta é 60%.`]);
+  if(t.acel+t.freio>0)dicas.push(["🛑","Acelerar e frear com mais suavidade, olhando mais à frente",`${t.acel} arrancada${t.acel==1?"":"s"} e ${t.freio} freada${t.freio==1?"":"s"} fortes. Freada brusca gasta pastilha, disco e pneu; arrancada gasta diesel.`]);
+  if(t.v80>1)dicas.push(["🚦","Segurar a velocidade abaixo de 80 km/h",`${num(t.v80,1)} min acima de 80 km/h (máx ${t.vmax} km/h).`]);
+  const bar=(x,v,max,txt,on)=>`<div class="cmp ${on?"on":""}"><span>Motorista ${x.n}</span><i style="width:${max?Math.max(3,100*v/max):0}%;background:${COR_MOT[(x.n-1)%10]}"></i><b>${txt}</b></div>`;
+  return `<div class="chart mot-det" style="border-top:5px solid ${cor}"><div class="flex"><h3 style="font-size:17px">🧑‍✈️ Motorista ${g.n}</h3><button class="btn sm" data-mot="0">✕ fechar</button></div>
+   <div class="kpis4">
+    ${kpi("⭐","Nota",t.nota??"—",t.nota==null?"":t.nota>=85?"boa condução":t.nota>=70?"atenção":"condução ruim",t.nota==null?"":t.nota>=85?"ok":t.nota>=70?"warn":"bad")}
+    ${kpi("⛽","Consumo médio",t.kml?num(t.kml,1)+" km/l":"—",kmlOut?`outros: ${num(kmlOut,1)} km/l`:t.fonteL,kmlOut&&t.kml?(t.kml>=kmlOut*0.97?"ok":t.kml>=kmlOut*0.9?"warn":"bad"):"")}
+    ${kpi("💰","Diesel gasto",t.litros!=null?num(t.litros,1)+" l":"—",t.litros!=null?R$(t.litros)+` em ${num(g.km,1)} km`:"")}
+    ${kpi("⏸️","Parado ligado",dur(t.lenta),t.lLenta?`≈${num(t.lLenta,1)} l · ${R$(t.lLenta)} queimados parado`:"",t.pLenta>20?"warn":"ok")}
+   </div>
+   <div class="mgrid">
+    <div><h4>Perfil de direção <small>(nota de 0 a 100 em cada item; quanto maior a área, melhor)</small></h4>${radar([...(outros?[{v:outros,cor:"#94a3b8",op:.12,tr:1}]:[]),{v:eu,cor,op:.25}],eu)}
+     <div class="leg2"><span><i style="background:${cor}"></i>Motorista ${g.n}</span>${outros?`<span><i style="background:#94a3b8"></i>média dos outros</span>`:""}</div></div>
+    <div><h4>Consumo de cada motorista (km/l)</h4>${G.filter(x=>x.t.kml).sort((a,b)=>b.t.kml-a.t.kml).map(x=>bar(x,x.t.kml,kmlMax,num(x.t.kml,1)+" km/l",x===g)).join("")||'<p class="sub">Sem dado de consumo.</p>'}
+     <h4>Diesel a cada 100 km</h4>${G.filter(x=>x.t.kml).sort((a,b)=>a.t.kml-b.t.kml).map(x=>bar(x,100/x.t.kml,100/Math.min(...kmls),num(100/x.t.kml,1)+" l",x===g)).join("")}
+     <h4>Desgaste</h4><div class="desg">
+      <div><b>${num((t.freio||0)*100/Math.max(1,g.km),1)}</b><span>freadas fortes a cada 100 km</span><small>pastilha, disco e pneu</small></div>
+      <div><b>${num((t.acel||0)*100/Math.max(1,g.km),1)}</b><span>arrancadas fortes a cada 100 km</span><small>diesel e transmissão</small></div>
+      <div><b>${num(t.pAlto||0,1)}%</b><span>do tempo acima de 3.000 rpm</span><small>motor e embreagem</small></div></div>
+     <p class="sub" style="font-size:11.5px">Embreagem e pedal de freio não vêm pela tomada OBD; o desgaste é estimado pelas freadas, arrancadas e rotação.</p></div>
+   </div>
+   ${dicas.length?`<h4>💡 Como ele pode melhorar</h4><div class="dicas">${dicas.map(d=>`<div><span>${d[0]}</span><div><b>${d[1]}</b><small>${d[2]}</small></div></div>`).join("")}</div>`:`<h4>💡 Como ele pode melhorar</h4><p class="sub">Nada importante: está dirigindo bem.</p>`}
+   <h4>⏸️ Paradas com motor ligado (3 min ou mais)</h4>${PL.length?PL.slice(0,8).map(p=>`<div class="mot-l" data-viag="${esc(p.v.id)}"><span class="vermapa">🗺️ ver no mapa</span><b>${esc(p.v.dia)} ${hm(p.ini)}</b> · ${dur(p.min)} parado ligado · ≈${num(p.l,2)} l (${R$(p.l)}) <small>motivo provável: ${p.motivo}</small></div>`).join(""):'<p class="sub">Nenhuma parada longa com motor ligado.</p>'}
+   <h4>🛣️ Rotas dele (${g.vs.length})</h4>${g.vs.slice().sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,false)).join("")}</div>`}
 document.addEventListener("click",e=>{const m=e.target.closest("[data-mot]");if(m&&m.closest("#vGerencia,.sec")){MOT_SEL=+m.dataset.mot||null;vGerencia();if(MOT_SEL)setTimeout(()=>document.querySelector(".mot-det")?.scrollIntoView({behavior:"smooth",block:"start"}),50);return}
   const r=e.target.closest("[data-viag]");if(r){VIAG_SEL=r.dataset.viag;document.querySelector('#abas button[data-a="mapa"]').click()}});
 const secao=(ic,tit,cor,corpo)=>`<section class="sec" style="--sc:${cor}"><h2><span>${ic}</span>${tit}</h2>${corpo}</section>`;
