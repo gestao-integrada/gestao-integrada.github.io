@@ -15,22 +15,25 @@ window.ANDAMENTO = {
   ],
 
   frentes: [
-    { nome: "Compras", proximo: "Comprar a placa CAN, a fonte e a tomada OBD", tarefas: [
+    { nome: "Compras", proximo: "Comprar em janeiro a placa de 2 canais e as peças pequenas", tarefas: [
       { t: "Lista de compras revisada", s: "feito" },
-      { t: "3 primeiras peças escolhidas", s: "feito" },
+      { t: "Lista ajustada para caber atrás do tablet", s: "feito" },
       { t: "Raspberry, tablet e rastreadores na mão", s: "feito" },
-      { t: "Placa CANable escolhida, compra a confirmar", s: "fazendo" },
+      { t: "Placa CANable comprada, a caminho", s: "fazendo" },
       { t: "Placa CAN de 2 canais", s: "falta" },
-      { t: "Fonte ajustável, tomada OBD e bornes", s: "falta" },
-      { t: "Fusíveis, resistores, chaves e cabo", s: "falta" } ] },
-    { nome: "Simulador", proximo: "Instalar no Raspberry", tarefas: [
+      { t: "Cabo OBD com pontas soltas, para ler o carro", s: "falta" },
+      { t: "Entrada USB-C e borne", s: "falta" },
+      { t: "Resistores, chaves, fusível e dissipador", s: "falta" } ] },
+    { nome: "Simulador", proximo: "Gravar o cartão do Raspberry", tarefas: [
       { t: "Programa que finge ser carro e caminhão", s: "feito" },
       { t: "Tela de controle para o tablet", s: "feito" },
       { t: "Escolha entre 5 carros da frota", s: "feito" },
       { t: "Resultado do que o rastreador pegou", s: "feito" },
+      { t: "Leitor do carro no tablet, com dados brutos", s: "feito" },
       { t: "Instalar no Raspberry", s: "falta" },
       { t: "Montar as ligações", s: "falta" },
       { t: "Conferir com a placa CANable", s: "falta" },
+      { t: "Testar o leitor na Hilux", s: "falta" },
       { t: "Caixa impressa em 3D", s: "falta" } ] },
     { nome: "Bibliotecas", proximo: "Confirmar os 9 dados da Hilux no carro", tarefas: [
       { t: "Tabelas de todos os veículos num formato só", s: "feito" },
@@ -40,7 +43,7 @@ window.ANDAMENTO = {
       { t: "Hilux: achar o combustível na rede", s: "falta" },
       { t: "Hilux: cintos do passageiro e de trás", s: "falta" },
       { t: "Pesados: modelo, ano e conector", s: "falta" } ] },
-    { nome: "Testes", proximo: "Conferir o hodômetro e o tanque com o painel da Hilux", tarefas: [
+    { nome: "Testes", proximo: "Ligar o FMC150 com o leitor ECAN02 na Hilux", tarefas: [
       { t: "Roteiro da bancada", s: "feito" },
       { t: "Roteiro da Hilux", s: "feito" },
       { t: "Lista do que falta para o primeiro teste", s: "feito" },
@@ -52,7 +55,7 @@ window.ANDAMENTO = {
       { t: "FMC003 de fábrica no simulador", s: "falta" },
       { t: "FMC150 no simulador", s: "falta" },
       { t: "Primeira escuta da rede da Hilux", s: "falta" } ] },
-    { nome: "Embarque e painel", proximo: "Aprovar a proposta de guardar os dados brutos", tarefas: [
+    { nome: "Embarque e painel", proximo: "Retomar por volta de 05/01, com a proposta já pronta", tarefas: [
       { t: "Módulos pesquisados", s: "feito" },
       { t: "Ver o que o painel já recebe", s: "feito" },
       { t: "Preparar o painel para os dados brutos", s: "fazendo" },
@@ -92,12 +95,13 @@ window.ANDAMENTO = {
     { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Encaixa na tomada OBD.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
     { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Liga por fio na rede do carro.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
     { nome: "Rastreador FMC650", desenho: "rastreador", s: "tem", d: "Aceita os nossos próprios códigos.", link: "https://wiki.teltonika-gps.com/view/FMC650_Manual_CAN_IO" },
-    { nome: "Placa CANable 2.0 Pro S", desenho: "usbcan", s: "comprar", d: "Escuta a rede e confere o simulador." },
+    { nome: "Placa CANable 2.0 Pro S", desenho: "usbcan", s: "caminho", d: "Escuta a rede e confere o simulador." },
     { nome: "Placa CAN de 2 canais", desenho: "hat", s: "comprar", d: "Cria a rede do carro e a do caminhão.", link: "https://www.waveshare.com/2-ch-can-fd-hat.htm" },
-    { nome: "Fonte ajustável até 13,8 V", foto: "fonte", s: "comprar", d: "Com 12 V fixos o FMC003 trava a leitura." },
-    { nome: "Tomada OBD fêmea", desenho: "obd", s: "comprar", d: "Igual à do carro, para o rastreador." },
+    { nome: "Cabo OBD com pontas soltas", desenho: "obdplug", s: "comprar", d: "Leva a rede do carro até a placa." },
+    { nome: "Entrada USB-C de energia", desenho: "usbcan", s: "comprar", d: "Liga tudo num carregador de 5 V e 3 A." },
+    { nome: "Tomada OBD fêmea", desenho: "obd", s: "tem", d: "Igual à do carro, para o rastreador." },
     { nome: "Borne de 8 vias", desenho: "borne", s: "comprar", d: "Para módulos que ligam por fio." },
-    { nome: "Conversor para 5 V", foto: "conversor", s: "comprar", d: "Alimenta o Raspberry e o tablet." },
+    { nome: "Conversor step-up", foto: "conversor", s: "tem", d: "Sobe para 13,8 V e alimenta o rastreador." },
     { nome: "Multímetro", foto: "multimetro", s: "comprar", d: "Só se ainda não tiver." },
     { nome: "ESP32", foto: "esp", s: "depois", d: "Botões de verdade, se um dia quiser." }
   ],
@@ -113,6 +117,7 @@ window.ANDAMENTO = {
 
   espera: [
     "Motor e código do modelo da Hilux, e se o câmbio é automático",
+    "Se já tem multímetro",
     "Marca e modelo do tablet, para desenhar a caixa",
     "Tamanho máximo da impressora 3D",
     "Modelo do caminhão Sany, da Liebherr e da Caterpillar"
