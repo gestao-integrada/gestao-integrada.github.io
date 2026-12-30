@@ -1,6 +1,6 @@
 // Dados da página de andamento. É o único arquivo que muda no dia a dia.
 // Situação das tarefas (s): "feito", "fazendo" ou "falta".
-// Situação dos equipamentos (s): "tem", "caminho", "comprar" ou "depois".
+// Situação dos equipamentos (s): "comprar", "confirmar", "caminho" (já comprado), "tem" ou "depois".
 // Meta: tabela e simulador aceitam "sim", "parte" ou "nao". carro: true só depois de medir no veículo.
 window.ANDAMENTO = {
   atualizado: "2026-12-30",
@@ -89,22 +89,36 @@ window.ANDAMENTO = {
     { nome: "Jeep Renegade", foto: "renegade", gravado: 12, padrao: 0, confirmar: 3, nota: "Faltam hodômetro e combustível." }
   ],
 
+  // Lista completa de peças. preco: em reais, sem impostos nem frete; só nas que faltam comprar.
   equipamentos: [
+    { nome: "Placa Waveshare 2-CH CAN FD HAT", desenho: "hat", s: "comprar", q: "1 un.", d: "Chip MCP2518FD. Finge ser o carro e o caminhão.", preco: 329.99, link: "https://pt.aliexpress.com/item/1005005315735215.html" },
+    { nome: "Cabo OBD macho com pontas soltas", desenho: "cabo", s: "comprar", q: "1 un.", d: "Usar só os pinos 5, 6 e 14 e isolar os outros, principalmente o 16.", preco: 24.39, link: "https://pt.aliexpress.com/item/1005013695658170.html" },
+    { nome: "Plaquinha USB-C fêmea", desenho: "usbc", s: "comprar", q: "1 un.", d: "Com 5,1 kΩ em CC1 e CC2. Entrada de energia.", preco: 7.69, link: "https://pt.aliexpress.com/item/1005004848153846.html" },
+    { nome: "Borne plugável", desenho: "borne", s: "comprar", q: "1 pacote", d: "3,81 mm, 8 pinos, ângulo reto.", preco: 12.90, link: "https://pt.aliexpress.com/item/1005005511990041.html" },
+    { nome: "Placa perfurada", desenho: "perfurada", s: "comprar", q: "1 un.", d: "5 x 7 cm, para soldar o borne.", preco: 7.99, link: "https://pt.aliexpress.com/item/1005010103507745.html" },
+    { nome: "Resistor de 120 Ω", desenho: "resistor", s: "comprar", q: "1 pacote", d: "1/4 W. A bancada usa 2.", preco: 11.59, link: "https://pt.aliexpress.com/item/1005013012043485.html" },
+    { nome: "Chave liga/desliga KCD11", desenho: "chave", s: "comprar", q: "1 pacote", d: "10 x 15 mm, 2 pinos. A caixa usa 2.", preco: 8.20, link: "https://pt.aliexpress.com/item/1005008660260508.html" },
+    { nome: "Dissipador para Raspberry Pi 4", desenho: "dissipador", s: "comprar", q: "1 jogo", d: "Alumínio, 5 e 6 mm de altura, sem ventoinha.", preco: 13.09, link: "https://pt.aliexpress.com/item/1005003083830470.html" },
+    { nome: "Fusível de vidro de 1 A", desenho: "fusivel", s: "comprar", q: "1 pacote", d: "5 x 20 mm. Só serve se o porta-fusível for de vidro.", preco: 8.99, link: "https://pt.aliexpress.com/item/1005007849985028.html" },
+    { nome: "Multímetro", foto: "multimetro", s: "confirmar", d: "Regula o conversor em 13,8 V. Se não tiver, entra na compra." },
+    { nome: "Placa CANable 2.0 Pro S", desenho: "usbcan", s: "caminho", d: "Escuta a rede do carro e confere o simulador.", link: "https://pt.aliexpress.com/item/1005007909055219.html" },
     { nome: "Raspberry Pi 4", foto: "pi", s: "tem", d: "O cérebro do simulador." },
-    { nome: "Tablet", foto: "tablet", s: "tem", d: "A tela de controle." },
-    { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Encaixa na tomada OBD.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
+    { nome: "Cartão microSD de 32 GB", desenho: "cartao", s: "tem", d: "Já está no Raspberry." },
+    { nome: "Tablet LG de 10 polegadas", foto: "tablet", s: "tem", d: "A tela de controle." },
+    { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Já roda na Hilux, na tomada OBD.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
     { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Liga por fio na rede do carro.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
     { nome: "Rastreador FMC650", desenho: "rastreador", s: "tem", d: "Aceita os nossos próprios códigos.", link: "https://wiki.teltonika-gps.com/view/FMC650_Manual_CAN_IO" },
-    { nome: "Placa CANable 2.0 Pro S", desenho: "usbcan", s: "caminho", d: "Escuta a rede e confere o simulador." },
-    { nome: "Placa CAN de 2 canais", desenho: "hat", s: "comprar", d: "Cria a rede do carro e a do caminhão.", link: "https://www.waveshare.com/2-ch-can-fd-hat.htm" },
-    { nome: "Cabo OBD com pontas soltas", desenho: "obdplug", s: "comprar", d: "Leva a rede do carro até a placa." },
-    { nome: "Entrada USB-C de energia", desenho: "usbcan", s: "comprar", d: "Liga tudo num carregador de 5 V e 3 A." },
-    { nome: "Tomada OBD fêmea", desenho: "obd", s: "tem", d: "Igual à do carro, para o rastreador." },
-    { nome: "Borne de 8 vias", desenho: "borne", s: "comprar", d: "Para módulos que ligam por fio." },
+    { nome: "Leitor por indução ECAN02", desenho: "inducao", s: "tem", d: "Lê a rede por fora do fio, junto com o FMC150.", link: "https://wiki.teltonika-gps.com/view/ECAN02" },
+    { nome: "Tomada OBD", desenho: "obd", s: "tem", d: "Igual à do carro. Conferir se é fêmea." },
+    { nome: "Cabo OBD em Y", desenho: "caboy", s: "tem", d: "Divide a tomada OBD em duas." },
     { nome: "Conversor step-up", foto: "conversor", s: "tem", d: "Sobe para 13,8 V e alimenta o rastreador." },
-    { nome: "Multímetro", foto: "multimetro", s: "comprar", d: "Só se ainda não tiver." },
-    { nome: "ESP32", foto: "esp", s: "depois", d: "Botões de verdade, se um dia quiser." }
+    { nome: "Porta-fusível", desenho: "portafusivel", s: "tem", d: "Conferir se é de vidro ou de lâmina." },
+    { nome: "Cabo USB", desenho: "cabousb", s: "tem", d: "Leva a energia até a caixa." },
+    { nome: "ESP32", foto: "esp", s: "tem", d: "Opcional: botões de verdade, se um dia quiser." },
+    { nome: "Módulo para a nossa biblioteca", desenho: "rastreador", s: "depois", d: "Só depois de escolher o modelo." },
+    { nome: "Conector J1939 de 9 pinos", desenho: "j1939", s: "depois", d: "Só para testar caminhão na bancada." }
   ],
+  comprasNota: "Compra prevista para janeiro, no AliExpress. Com impostos e sem frete, a estimativa é de R$ 539 em dois pedidos (a placa sozinha e as peças pequenas juntas) ou R$ 614 em um só. Preços vistos em 30/12: conferir no carrinho.",
 
   ganhos: [
     { t: "Manutenção pelo km real", d: "O hodômetro chega sozinho e o aviso sai na hora certa.", usa: "Hodômetro" },
@@ -118,6 +132,7 @@ window.ANDAMENTO = {
   espera: [
     "Motor e código do modelo da Hilux, e se o câmbio é automático",
     "Se já tem multímetro",
+    "Se o porta-fusível é de vidro ou de lâmina",
     "Marca e modelo do tablet, para desenhar a caixa",
     "Tamanho máximo da impressora 3D",
     "Modelo do caminhão Sany, da Liebherr e da Caterpillar"
