@@ -109,6 +109,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .dd-ok{cursor:pointer;transition:box-shadow .15s}.dd-ok:hover{box-shadow:0 0 0 2px #bfdbfe}.dd-on{box-shadow:0 0 0 3px #3b82f6!important}.dd{grid-column:1/-1;border:2px solid #3b82f6;background:#f8fbff;border-radius:12px;padding:10px 12px;margin:8px 0 12px}.dd h3{margin:0;font-size:14px}.dd-tb{width:100%}.dd-tb tr[data-viag]{cursor:pointer}.dd-tb tr[data-viag]:hover{background:#eef4ff}.dd-tb .tot td{font-weight:700;border-top:2px solid var(--line)}.dd-tb .vermapa{float:none;text-align:right}.dd-tb td{white-space:nowrap}.mchip{white-space:nowrap}
 .selmot{font-size:11.5px;padding:1px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:3px}.vsel{grid-column:1/3}
 .gloss summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}.gloss summary small{font-weight:400;color:var(--mut)}.gl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}.gl{border:1px solid var(--line);border-left:5px solid #94a3b8;border-radius:10px;padding:10px;background:#fff;font-size:13px}.gl.ok{border-left-color:#16a34a}.gl.warn{border-left-color:#f59e0b}.gl.bad{border-left-color:#dc2626}.gl p{margin:4px 0}.gl-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.gl-h span{font-size:20px}.gl-h b{font-size:14px}.gl-h em{font-style:normal;margin-left:auto;background:#f1f5f9;border-radius:6px;padding:2px 7px;font-weight:700}.gl.bad .gl-h em{background:#fee2e2;color:#b91c1c}.gl.warn .gl-h em{background:#fef3c7;color:#92400e}.gl-h em.off{color:var(--mut);font-weight:400}
+.modelo{background:#1e3a8a;color:#fff;border-radius:7px;padding:2px 9px;font-size:.85em}
 </style>
 </head>
 <body>
@@ -335,11 +336,12 @@ function periodo(){
 const JANELA_DET=()=>{const p=$("sPer").value;if(p==="2h")return 2*36e5;if(p==="dia"){const [a,b]=periodo();if(b-a<=6*36e5)return b-a+6e4}return 30*6e4}; // segundo a segundo baixado só desta janela (economiza tráfego)
 const PER_ATE_AGORA=()=>periodo()[1]>Date.now();
 
+const rotDev=d=>`${d.modelo||"?"} · ${d.nome?d.nome+" · ":""}IMEI ${d.imei}`;
 async function carregarDevs(){
   DEVS=await rpc("tlt_dispositivos",{p_token:TOKEN})||[];
   const s=$("sDev"),guard=IMEI||ls.get("tf_tlt_imei");
-  s.innerHTML=DEVS.map(d=>`<option value="${esc(d.imei)}">${esc(d.nome||d.imei)}</option>`).join("")||'<option value="">(nenhum equipamento ainda)</option>';
-  s.classList.toggle("hidden",DEVS.length<=1);
+  s.innerHTML=DEVS.map(d=>`<option value="${esc(d.imei)}">${esc(rotDev(d))}</option>`).join("")||'<option value="">(nenhum equipamento ainda)</option>';
+  s.classList.toggle("hidden",DEVS.length<=1);const one=DEVS.length===1?DEVS[0]:null;$("hSub").textContent=one?rotDev(one):"";
   IMEI=DEVS.some(d=>d.imei===guard)?guard:(DEVS[0]&&DEVS[0].imei)||null;if(IMEI)s.value=IMEI;
 }
 async function carregarTudo(silencioso){
@@ -464,8 +466,8 @@ function vGeral(){
   const on=min!=null&&min<=ONLINE_MIN;
   const ign=ult(239),vel=d.vel,volt=ult(66);
   const opc=[[36,"RPM (OBD)"],[37,"Velocidade OBD"],[32,"Temp. motor (OBD)"],[48,"Combustível % (OBD)"],[390,"Combustível (painel)"],[391,"Autonomia"],[389,"Hodômetro do painel"],[30,"Falhas (DTC)"],[256,"VIN"],[85,"RPM"],[81,"Velocidade CAN"],[84,"Combustível"],[89,"Combustível %"],[115,"Temp. motor"],[87,"Hodômetro CAN"],[102,"Horas motor"],[83,"Combustível consumido"],[110,"Consumo instant."],[16,"Odômetro do rastreador"],[21,"Sinal GSM"],[237,"Rede"],[113,"Bateria interna"],[67,"Tensão bateria interna"]];
-  let h=`<div class="flex" style="justify-content:space-between"><h2>${esc(d.nome||"Equipamento")} <span class="sub">IMEI ${esc(d.imei)}</span></h2>
-    <button class="btn sm" id="bNome">Dar nome</button></div>
+  let h=`<div class="flex" style="justify-content:space-between"><h2><span class="modelo">${esc(d.modelo||"modelo?")}</span> ${esc(d.nome||"")} <span class="sub">IMEI ${esc(d.imei)}${d.modelo&&!d.modelo_fixo?" · modelo detectado pelos dados":""}</span></h2>
+    <span><button class="btn sm" id="bModelo">Modelo</button> <button class="btn sm" id="bNome">Dar nome</button></span></div>
   <div class="cards">
    ${card("Conexão",on?"Online":"Offline","último contato "+(d.ultimo_contato?dh(d.ultimo_contato):"—"),on?"ok":"bad")}
    ${card("Ignição",ign?ign.txt:"—",ULT[239]?"às "+hm(ULT[239].ts):"",ign&&ign.n==1?"ok":"off")}
@@ -483,6 +485,8 @@ function vGeral(){
   h+=`<p class="sub">Registros detalhados carregados: <b>${num(HIST.length)}</b> (as últimas ${HORAS_DETALHE} h ficam no banco; o resto vai para o Drive) · total recebido: <b>${num(d.total_registros)}</b></p>
    <h2>Últimos eventos</h2>`+(evs.length?`<div class="tbl"><table><tr><th>Hora</th><th>Evento</th><th>Valor</th><th>Vel.</th></tr>${evs.map(r=>`<tr><td>${dh(r.ts)}</td><td>${esc(NOME_EV(r.evento))}</td><td>${r.io&&r.io[r.evento]!=null?esc(valor(r.evento,r.io[r.evento]).txt):""}</td><td>${r.vel??""} km/h</td></tr>`).join("")}</table></div>`:`<p class="sub">Nenhum evento além de ignição/movimento.</p>`);
   $("a-geral").innerHTML=h;
+  $("bModelo").onclick=async()=>{const n=prompt("Modelo do rastreador (ex.: FMC003 ou FMC150)",d.modelo||"");if(n==null)return;
+    try{await rpc("tlt_modelo",{p_token:TOKEN,p_imei:d.imei,p_modelo:n});carregarTudo()}catch(e){alert(e.message)}};
   $("bNome").onclick=async()=>{const n=prompt("Nome do equipamento (ex.: FMC003 — Hilux 2025)",d.nome||"");if(n==null)return;
     try{await rpc("tlt_nomear",{p_token:TOKEN,p_imei:d.imei,p_nome:n});carregarTudo()}catch(e){alert(e.message)}};
 }
