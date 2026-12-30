@@ -189,8 +189,8 @@ const IO={
  85:["CAN RPM motor",1,"rpm",0,2],87:["CAN Hodômetro total",0.001,"km",0,4],89:["CAN Nível combustível",1,"%",0,1],90:["CAN Portas",1,"",0,2],100:["CAN Programa",1,"",0,4],
  101:["CAN Module ID",1,"",0,8],102:["CAN Horas motor",1,"min",0,4],103:["CAN Horas motor (contado)",1,"min",0,4],105:["CAN Hodômetro (contado)",0.001,"km",0,4],
  107:["CAN Combustível consumido (contado)",0.1,"l",0,4],110:["CAN Consumo instantâneo",0.1,"l/h",0,2],111:["CAN AdBlue",1,"%",0,1],112:["CAN AdBlue",0.1,"l",0,2],
- 114:["CAN Carga do motor",1,"%",0,1],115:["CAN Temperatura motor",0.1,"°C",1,2],118:["CAN Carga eixo 1",1,"kg",0,2],119:["CAN Carga eixo 2",1,"kg",0,2],
- 123:["CAN Flags de controle",1,"",0,4],132:["CAN Flags de segurança",1,"",0,8],151:["CAN Temp. bateria",0.1,"°C",1,2],152:["CAN Nível bateria",1,"%",0,1],
+ 114:["CAN Torque do motor",1,"%",0,1],115:["CAN Temperatura motor",0.1,"°C",1,2],118:["CAN Carga eixo 1",1,"kg",0,2],119:["CAN Carga eixo 2",1,"kg",0,2],
+ 123:["CAN Flags de controle",1,"",0,4],132:["CAN Flags de segurança",1,"",0,8],388:["CAN Module ID (17B)",1,"",0,0],517:["CAN Flags de segurança P4",1,"",0,8],151:["CAN Temp. bateria",0.1,"°C",1,2],152:["CAN Nível bateria",1,"%",0,1],
  160:["CAN Qtde falhas DTC",1,"",0,1],168:["CAN Tensão bateria",1,"V",0,2],187:["CAN Peso carga",1,"kg",0,4],189:["CAN Tempo cruise",1,"min",0,4],
  235:["CAN Nível óleo",1,"",0,1],282:["CAN Códigos DTC",1,"",0,0],325:["VIN",1,"",0,0],
  // OBD II (FMC003 e outros OBD) — IDs conferidos com os valores do Configurator na Hilux
@@ -247,6 +247,15 @@ const DESC={
  256:"Número do chassi (VIN) lido da central.",281:"Códigos de falha gravados (ex.: P0101).",
  389:"Hodômetro do painel do carro (km).",390:"Nível do tanque em litros, calculado pela central do carro.",
  391:"Quantos km ainda dá para rodar com o combustível atual (estimativa do carro).",759:"Tipo de combustível informado pela central.",
+ 81:"Velocidade lida da rede CAN do carro (sensor da roda).",82:"Quanto o motorista está pisando no acelerador (0 a 100%).",
+ 83:"Combustível total gasto pelo motor, contado pela central do carro (litros). A diferença entre dois momentos = quanto gastou.",
+ 84:"Litros no tanque, lido da rede CAN.",85:"Rotação do motor lida da rede CAN.",87:"Hodômetro do painel lido da rede CAN (em metros; mostrado em km).",
+ 89:"Nível do tanque em %, lido da rede CAN.",102:"Horas de motor ligado gravadas no carro (em minutos).",103:"Horas de motor contadas pelo rastreador desde a instalação.",
+ 105:"Quilômetros contados pelo rastreador pela rede CAN desde a instalação.",107:"Combustível gasto contado pelo rastreador desde a instalação (litros).",
+ 110:"Consumo instantâneo informado pela central (litros por hora).",114:"Torque que o motor entrega agora, em % do máximo. Funciona como o 'esforço do motor'.",
+ 115:"Temperatura da água do motor lida da rede CAN. Normal com motor quente: 80 a 95 °C.",
+ 132:"Bits de estado do carro lidos da rede CAN (chave, portas, freio de mão, etc.). Guardado em código; o significado de cada bit depende do carro.",
+ 388:"Identificação do módulo CAN interno do rastreador.",517:"Mais bits de estado do carro lidos da rede CAN (parte 4). Guardado em código.",
  449:"Quantas vezes a ignição foi ligada.",303:"Movimento instantâneo (acelerômetro).",383:"Se o acelerômetro já foi calibrado com a posição de instalação."
 };
 const NOME_EV=id=>id==0?"Periódico":(IO[id]?IO[id][0]:"IO "+id);
@@ -356,9 +365,9 @@ async function carregarTudo(silencioso){
       deH<ate?rpc("tlt_historico",{p_token:TOKEN,p_imei:IMEI,p_de:deH.toISOString(),p_ate:ate.toISOString()}):[],
       rpc("tlt_ultimos_io",{p_token:TOKEN,p_imei:IMEI,p_horas:72}),
       rpc("tlt_resumo",{p_token:TOKEN,p_imei:IMEI,p_de:de.toISOString(),p_ate:ate.toISOString()}).catch(()=>[])]);
-    HIST=h||[];ULT=u||{};RESUMO=m||[];ULT_CHEIO=ULT_RESUMO=Date.now();
+    HIST=h||[];ULT=u||{};RESUMO=prepResumo(m||[]);ULT_CHEIO=ULT_RESUMO=Date.now();
     MOTPER=await rpc("tlt_motoristas_ler",{p_token:TOKEN,p_imei:IMEI}).catch(()=>[])||[];
-    $("hSub").textContent="atualizado "+hm(new Date());
+    subTopo(hm(new Date()));
     desenhar(silencioso);
   }catch(e){$("a-"+ABA).innerHTML=`<div class="vazio">Erro: ${esc(e.message)}</div>`}
   finally{CARREGANDO=false}
@@ -380,15 +389,16 @@ async function incremental(){
     if(Date.now()-ULT_RESUMO>60e3){ // resumo: só os minutos novos
       const desde=RESUMO.length?new Date(new Date(RESUMO[RESUMO.length-1].minuto)-3*6e4):periodo()[0];
       const nm=await rpc("tlt_resumo",{p_token:TOKEN,p_imei:IMEI,p_de:desde.toISOString(),p_ate:new Date(Date.now()+6e4).toISOString()}).catch(()=>null);
-      if(nm){const mp=new Map(RESUMO.map(m=>[m.minuto,m]));for(const m of nm)mp.set(m.minuto,m);RESUMO=[...mp.values()].sort((a,b)=>a.minuto<b.minuto?-1:1)}
+      if(nm){const mp=new Map(RESUMO.map(m=>[m.minuto,m]));for(const m of nm)mp.set(m.minuto,m);RESUMO=prepResumo([...mp.values()].sort((a,b)=>a.minuto<b.minuto?-1:1))}
       ULT_RESUMO=Date.now()}
-    $("hSub").textContent="atualizado "+new Date().toLocaleTimeString("pt-BR",{timeZone:TZ});
+    subTopo(new Date().toLocaleTimeString("pt-BR",{timeZone:TZ}));
     if(novos.length||ABA==="vivo")desenhar(true);
   }catch(e){console.warn(e)}
   finally{CARREGANDO=false}
 }
 
 const DEV=()=>DEVS.find(d=>d.imei===IMEI);
+function subTopo(h){const d=DEV(),par=d&&(d.parado||Date.now()-new Date(d.ultimo_contato||0)>10*6e4);$("hSub").textContent=(par?`sem dados novos desde ${dh(d.ultimo_contato||d.ts)} (mostrando o último que chegou) · `:"")+"atualizado "+h}
 function desenhar(silencioso){
   const f={vivo:vVivo,geral:vGeral,mapa:vMapa,gerencia:vGerencia,graficos:vGraficos,dados:vDados,registros:vRegistros,brutos:vBrutos}[ABA];
   if(!IMEI&&ABA!=="mapa"){$("a-"+ABA).innerHTML=`<div class="vazio">Nenhum equipamento mandou dados ainda.<br><br>Quando o rastreador conectar no receptor, ele aparece aqui sozinho (pelo IMEI).</div>`;return}
@@ -581,7 +591,9 @@ function vMapa(silencioso){
 /* ---------- Executivo (resumo por minuto) ---------- */
 function mediana(a){if(!a.length)return null;const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]}
 const AR_COMB=25, DENS_DIESEL=832; // diesel: ~25 g de ar por g de combustível (média cidade/estrada); 832 g por litro
-const litrosMin=m=>m.ar_g!=null?m.ar_g/AR_COMB/DENS_DIESEL:null;
+const litrosMin=m=>m.l_can!=null?m.l_can:m.ar_g!=null?m.ar_g/AR_COMB/DENS_DIESEL:null;
+// FMC150: combustível gasto vem contado pelo carro (IO 83/107); por minuto = diferença do contador
+function prepResumo(R){let ant=null;for(const m of R){m.l_can=null;if(m.comb_usado_l!=null){if(ant!=null){const d=m.comb_usado_l-ant;if(d>=0&&d<=3)m.l_can=d}ant=+m.comb_usado_l}}return R}
 function calcExec(){
   const M=RESUMO,soma=k=>M.reduce((s,m)=>s+(+m[k]||0),0);
   const t={lig:soma("seg_lig")/60,mov:soma("seg_mov")/60,lenta:soma("seg_lenta")/60,eco:soma("seg_rpm_eco")/60,alto:soma("seg_rpm_alto")/60,
@@ -799,11 +811,11 @@ function drill(tit,d){const V=viagens();motoristas(V);V.sort((a,b)=>b.iniT-a.ini
 document.addEventListener("click",e=>{if(e.target.closest("[data-ddf]")){DD_ABERTO=null;document.querySelectorAll(".dd").forEach(x=>x.remove());document.querySelectorAll(".dd-on").forEach(x=>x.classList.remove("dd-on"))}});
 // ---- o que cada sensor do carro significa (Executivo e Gráficos)
 const GLOSS=[
- {id:[32],ic:"🌡️",nome:"Temperatura do motor (arrefecimento)",oque:"Temperatura da água do radiador, que mostra o quanto o motor está quente.",normal:"80 a 100 °C com o motor já aquecido.",
+ {id:[32,115],ic:"🌡️",nome:"Temperatura do motor (arrefecimento)",oque:"Temperatura da água do radiador, que mostra o quanto o motor está quente.",normal:"80 a 100 °C com o motor já aquecido.",
   st:v=>v>105?["bad","superaquecendo"]:v>100?["warn","quente"]:v<70?["warn","motor frio"]:["ok","normal"],causa:"Acima de 105 °C por vários minutos pode queimar a junta do cabeçote e até fundir o motor (falta de água, ventoinha ou bomba d'água). Andar muito abaixo de 70 °C gasta mais diesel e desgasta mais."},
- {id:[36],ic:"⚙️",nome:"Rotação do motor (RPM)",oque:"Quantas voltas por minuto o motor dá.",normal:"Parado: 700 a 850 rpm. Andando: 1.000 a 2.200 rpm (faixa econômica do diesel).",
+ {id:[36,85],ic:"⚙️",nome:"Rotação do motor (RPM)",oque:"Quantas voltas por minuto o motor dá.",normal:"Parado: 700 a 850 rpm. Andando: 1.000 a 2.200 rpm (faixa econômica do diesel).",
   st:v=>v>3000?["bad","muito alta"]:v>2500?["warn","alta"]:["ok","normal"],causa:"Muito tempo acima de 3.000 rpm gasta mais diesel e desgasta motor, embreagem e turbo. Lenta oscilando ou abaixo de 600 rpm pode ser bico injetor ou filtro de diesel."},
- {id:[31],ic:"💪",nome:"Carga do motor (esforço)",oque:"Quanto da força máxima o motor está usando agora, em %.",normal:"Parado: 10 a 25%. Andando no plano: 20 a 60%. Subida ou arrancada: até 100% por pouco tempo.",
+ {id:[31,114],ic:"💪",nome:"Carga do motor (esforço)",oque:"Quanto da força máxima o motor está usando agora, em %.",normal:"Parado: 10 a 25%. Andando no plano: 20 a 60%. Subida ou arrancada: até 100% por pouco tempo.",
   st:v=>v>85?["warn","esforço alto"]:["ok","normal"],causa:"Muito tempo acima de 80% (marcha errada, carga pesada, pé no fundo) aumenta consumo, temperatura e desgaste. Carga alta parado pode ser ar-condicionado ou algo travando."},
  {id:[40],ic:"🌬️",nome:"MAF: ar que entra no motor",oque:"Sensor de fluxo de ar (MAF): mede quantos gramas de ar por segundo o motor está puxando. Mais ar = mais diesel queimado. É com ele que estimamos o consumo.",normal:"Parado: 5 a 10 g/s. Acelerando: 30 a 90 g/s nesta Hilux.",
   st:v=>["ok","—"],causa:"Se, acelerando forte, o ar fica baixo para a rotação, o filtro de ar ou o próprio sensor pode estar sujo: o motor perde força, solta fumaça preta e gasta mais. Ação: limpar ou trocar o filtro de ar e limpar o sensor."},
@@ -820,11 +832,11 @@ const GLOSS=[
  {id:[43,54],ic:"⚠️",nome:"Distância e tempo com a luz de injeção acesa",oque:"Quanto o carro já andou com a luz de falha (MIL) acesa.",normal:"0 km e 0 min.",st:v=>v>0?["bad","andando com falha"]:["ok","normal"],causa:"Se estiver subindo, o carro está rodando com defeito ativo. Quanto mais tempo assim, maior o risco do defeito piorar (ex.: injeção, filtro de partículas)."},
  {id:[49,55],ic:"🧹",nome:"Distância e tempo desde que limparam os códigos",oque:"Quanto o carro andou desde a última vez que alguém apagou as falhas com um scanner.",normal:"Número grande (meses).",st:v=>["ok","—"],causa:"Se o número cair de repente para perto de zero, alguém apagou as falhas há pouco tempo. Vale perguntar na oficina qual era o defeito."},
  {id:[59],ic:"💉",nome:"Avanço da injeção",oque:"Em que momento do giro do motor o diesel é injetado, em graus. Quem controla é a central do motor.",normal:"Varia sozinho com rotação e carga.",st:v=>["ok","—"],causa:"Serve para o mecânico. Valores muito diferentes do normal, junto com fumaça ou falha, podem indicar problema na injeção."},
- {id:[390,48],ic:"🛢️",nome:"Nível de combustível",oque:"Quanto diesel tem no tanque, pela boia do tanque (o mesmo do painel).",normal:"Sobe só quando abastece; desce aos poucos rodando.",st:v=>["ok","—"],causa:"Queda grande e rápida com o carro parado pode indicar vazamento ou retirada de diesel. Balança em curva e subida (é normal)."},
+ {id:[390,48,84,89],ic:"🛢️",nome:"Nível de combustível",oque:"Quanto diesel tem no tanque, pela boia do tanque (o mesmo do painel).",normal:"Sobe só quando abastece; desce aos poucos rodando.",st:v=>["ok","—"],causa:"Queda grande e rápida com o carro parado pode indicar vazamento ou retirada de diesel. Balança em curva e subida (é normal)."},
  {id:[759],ic:"⛽",nome:"Tipo de combustível",oque:"Combustível informado pela central do motor.",normal:"4 = diesel.",st:v=>["ok",v==4?"diesel":"código "+v],causa:"Só informativo."}];
 function glossario(titulo){const g=id=>ULT[id]?valor(id,ULT[id].v):null,ign=ULT[239]?+ULT[239].v===1:false,amb=g(53)?g(53).n:null;
   return `<details class="gloss" ${titulo?"open":""}><summary>📖 ${titulo||"O que cada sensor do carro significa"} <small>(clique para abrir/fechar)</small></summary>
-  <p class="sub">Esses dados vêm da tomada OBD do carro (a mesma que a oficina usa com o scanner). "Agora" é o último valor que o rastreador mandou.</p>
+  <p class="sub">Esses dados vêm da tomada OBD (FMC003) ou da rede CAN do carro (FMC150), a mesma ligação que a oficina usa com o scanner. "Agora" é o último valor que o rastreador mandou.</p>
   <div class="gl-grid">${GLOSS.map(x=>{const vs=x.id.map(g).filter(Boolean),v=vs[0];const st=v&&v.n!=null?x.st(v.n,amb,ign):null;
    return `<div class="gl ${st?st[0]:""}"><div class="gl-h"><span>${x.ic}</span><b>${esc(x.nome)}</b>${v?`<em>${vs.map(y=>esc(y.txt)).join(" · ")}${st&&st[1]!=="—"?` · ${st[1]}`:""}</em>`:`<em class="off">sem leitura agora</em>`}</div>
     <p><b>O que é:</b> ${x.oque}</p><p><b>Normal:</b> ${x.normal}</p><p><b>Se ficar fora do normal:</b> ${x.causa}</p><small class="sub">Código no rastreador: ${x.id.map(i=>"IO "+i).join(", ")}</small></div>`}).join("")}</div></details>`}
