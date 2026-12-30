@@ -4,7 +4,7 @@
 // Meta: tabela e simulador aceitam "sim", "parte" ou "nao". carro: true só depois de medir no veículo.
 window.ANDAMENTO = {
   atualizado: "2026-12-30",
-  manchete: "O programa do simulador está pronto. Falta a primeira escuta da rede da Hilux.",
+  manchete: "O FMC150 já leu freio, faróis e cinto do motorista na Hilux. Falta a nossa própria escuta.",
   resumo: "Estamos criando a nossa própria biblioteca para ler os dados dos veículos da frota, sem depender da lista de cada fabricante de rastreador.",
 
   caminho: [
@@ -43,14 +43,17 @@ window.ANDAMENTO = {
       { t: "Hilux: achar o combustível na rede", s: "falta" },
       { t: "Hilux: cintos do passageiro e de trás", s: "falta" },
       { t: "Pesados: modelo, ano e conector", s: "falta" } ] },
-    { nome: "Testes", proximo: "Ligar o FMC150 com o leitor ECAN02 na Hilux", tarefas: [
+    { nome: "Testes", proximo: "Tentar o arquivo próprio da Hilux no FMC150", tarefas: [
       { t: "Roteiro da bancada", s: "feito" },
       { t: "Roteiro da Hilux", s: "feito" },
       { t: "Lista do que falta para o primeiro teste", s: "feito" },
       { t: "Programa de captura ensaiado sem a placa", s: "feito" },
       { t: "FMC003 enviando dados da Hilux", s: "feito" },
-      { t: "FMC003: conferir com o painel do carro", s: "falta" },
-      { t: "FMC150 com leitor sem corte na Hilux", s: "falta" },
+      { t: "FMC003: hodômetro igual ao do painel do carro", s: "feito" },
+      { t: "FMC150 lendo a rede da Hilux, direto na tomada OBD", s: "feito" },
+      { t: "FMC150: separar as portas da frente e ler a de trás esquerda", s: "falta" },
+      { t: "FMC150: corrigir o hodômetro, que vem em escala errada", s: "falta" },
+      { t: "Conferir combustível e rotação com o painel do carro", s: "falta" },
       { t: "Preparar a placa CANable", s: "falta" },
       { t: "FMC003 de fábrica no simulador", s: "falta" },
       { t: "FMC150 no simulador", s: "falta" },
@@ -63,17 +66,17 @@ window.ANDAMENTO = {
       { t: "Embarcar e rodar uma semana na Hilux", s: "falta" } ] }
   ],
 
-  metaTexto: "São os 9 dados que um rastreador de mercado já lê na Hilux. Quando a última coluna estiver cheia, a nossa biblioteca empata com a dele. Cinco deles já chegam pelo rastreador FMC003, na aba Telemetria: falta comparar com o painel do carro.",
+  metaTexto: "São os 9 dados que um rastreador de mercado já lê na Hilux. Quando a última coluna estiver cheia, a nossa biblioteca empata com a dele. Ela só marca o que a nossa própria escuta confirmar. O que os rastreadores já leram na Hilux está escrito embaixo de cada dado.",
   meta: [
-    { d: "Velocidade", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Rotação", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Hodômetro", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Motor ligado", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Pedal do freio", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Portas", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Faróis", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Combustível", obs: "Só por pergunta. Falta achar na rede.", tabela: "parte", simulador: "sim", carro: false },
-    { d: "Cintos", obs: "Faltam os de trás.", tabela: "parte", simulador: "parte", carro: false }
+    { d: "Velocidade", obs: "Já chega pelo FMC003.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Rotação", obs: "Já chega pelo FMC003 e pelo FMC150.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Hodômetro", obs: "O FMC003 bate com o painel do carro. O FMC150 vem errado.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Motor ligado", obs: "Já chega pelo FMC003.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Pedal do freio", obs: "O FMC150 leu certo, e o freio de mão também.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Portas", obs: "O FMC150 leu a de trás direita. Não separa as da frente e não lê a de trás esquerda.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Faróis", obs: "O FMC150 leu certo o baixo e o alto.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Combustível", obs: "O FMC003 e o FMC150 mostram o mesmo valor. Falta achar na rede.", tabela: "parte", simulador: "sim", carro: false },
+    { d: "Cintos", obs: "O FMC150 leu só o do motorista. Na tabela faltam os de trás.", tabela: "parte", simulador: "parte", carro: false }
   ],
 
   // gravado: visto em carro real do mesmo modelo ou de modelo irmão; padrao: norma pública; confirmar: candidato
@@ -100,15 +103,15 @@ window.ANDAMENTO = {
     { nome: "Chave liga/desliga KCD11", desenho: "chave", s: "comprar", q: "1 pacote", d: "10 x 15 mm, 2 pinos. A caixa usa 2.", preco: 8.20, link: "https://pt.aliexpress.com/item/1005008660260508.html" },
     { nome: "Dissipador para Raspberry Pi 4", desenho: "dissipador", s: "comprar", q: "1 jogo", d: "Alumínio, 5 e 6 mm de altura, sem ventoinha.", preco: 13.09, link: "https://pt.aliexpress.com/item/1005003083830470.html" },
     { nome: "Fusível de vidro de 1 A", desenho: "fusivel", s: "comprar", q: "1 pacote", d: "5 x 20 mm. Só serve se o porta-fusível for de vidro.", preco: 8.99, link: "https://pt.aliexpress.com/item/1005007849985028.html" },
-    { nome: "Multímetro", foto: "multimetro", s: "confirmar", d: "Regula o conversor em 13,8 V. Se não tiver, entra na compra." },
+    { nome: "Multímetro", foto: "multimetro", s: "tem", d: "Regula o conversor em 13,8 V." },
     { nome: "Placa CANable 2.0 Pro S", desenho: "usbcan", s: "caminho", d: "Escuta a rede do carro e confere o simulador.", link: "https://pt.aliexpress.com/item/1005007909055219.html" },
     { nome: "Raspberry Pi 4", foto: "pi", s: "tem", d: "O cérebro do simulador." },
     { nome: "Cartão microSD de 32 GB", desenho: "cartao", s: "tem", d: "Já está no Raspberry." },
     { nome: "Tablet LG de 10 polegadas", foto: "tablet", s: "tem", d: "A tela de controle." },
-    { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Já roda na Hilux, na tomada OBD.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
-    { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Liga por fio na rede do carro.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
+    { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Já roda na Hilux e envia ao painel.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
+    { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Testado na Hilux em 30/12, ligado por fio na tomada OBD.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
     { nome: "Rastreador FMC650", desenho: "rastreador", s: "tem", d: "Aceita os nossos próprios códigos.", link: "https://wiki.teltonika-gps.com/view/FMC650_Manual_CAN_IO" },
-    { nome: "Leitor por indução ECAN02", desenho: "inducao", s: "tem", d: "Lê a rede por fora do fio, junto com o FMC150.", link: "https://wiki.teltonika-gps.com/view/ECAN02" },
+    { nome: "Leitor por indução ECAN02", desenho: "inducao", s: "tem", d: "Lê a rede por fora do fio. Falta localizar.", link: "https://wiki.teltonika-gps.com/view/ECAN02" },
     { nome: "Tomada OBD", desenho: "obd", s: "tem", d: "Igual à do carro. Conferir se é fêmea." },
     { nome: "Cabo OBD em Y", desenho: "caboy", s: "tem", d: "Divide a tomada OBD em duas." },
     { nome: "Conversor step-up", foto: "conversor", s: "tem", d: "Sobe para 13,8 V e alimenta o rastreador." },
@@ -130,8 +133,8 @@ window.ANDAMENTO = {
   ],
 
   espera: [
-    "Motor e código do modelo da Hilux, e se o câmbio é automático",
-    "Se já tem multímetro",
+    "Se o motor da Hilux é 2.4 ou 2.8, e o código do modelo",
+    "Se tem login no FOTA WEB, da Teltonika",
     "Se o porta-fusível é de vidro ou de lâmina",
     "Marca e modelo do tablet, para desenhar a caixa",
     "Tamanho máximo da impressora 3D",
