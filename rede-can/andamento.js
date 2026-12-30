@@ -51,8 +51,11 @@ window.ANDAMENTO = {
       { t: "FMC003 enviando dados da Hilux", s: "feito" },
       { t: "FMC003: hodômetro igual ao do painel do carro", s: "feito" },
       { t: "FMC150 lendo a rede da Hilux, direto na tomada OBD", s: "feito" },
+      { t: "FMC150: acelerador lido de 0 a 100%", s: "feito" },
       { t: "FMC150: separar as portas da frente e ler a de trás esquerda", s: "falta" },
       { t: "FMC150: corrigir o hodômetro, que vem em escala errada", s: "falta" },
+      { t: "Achar ar-condicionado, limpador, 4x4 e ré", s: "falta" },
+      { t: "Calcular a marcha pela rotação e velocidade", s: "falta" },
       { t: "Conferir combustível e rotação com o painel do carro", s: "falta" },
       { t: "Preparar a placa CANable", s: "falta" },
       { t: "FMC003 de fábrica no simulador", s: "falta" },
@@ -66,13 +69,13 @@ window.ANDAMENTO = {
       { t: "Embarcar e rodar uma semana na Hilux", s: "falta" } ] }
   ],
 
-  metaTexto: "São os 9 dados que um rastreador de mercado já lê na Hilux. Quando a última coluna estiver cheia, a nossa biblioteca empata com a dele. Ela só marca o que a nossa própria escuta confirmar. O que os rastreadores já leram na Hilux está escrito embaixo de cada dado.",
+  metaTexto: "São os 9 dados que um rastreador de mercado já lê na Hilux. Quando a última coluna estiver cheia, a nossa biblioteca empata com a dele. Ela só marca o que a nossa própria escuta confirmar. O que os rastreadores já leram na Hilux está escrito embaixo de cada dado. Além dos 9, o FMC150 leu o acelerador de 0 a 100% e o freio de mão. Ar-condicionado, limpador, 4x4 (em H4) e ré ainda não aparecem com o arquivo atual.",
   meta: [
     { d: "Velocidade", obs: "Já chega pelo FMC003.", tabela: "sim", simulador: "sim", carro: false },
     { d: "Rotação", obs: "Já chega pelo FMC003 e pelo FMC150.", tabela: "sim", simulador: "sim", carro: false },
     { d: "Hodômetro", obs: "O FMC003 bate com o painel do carro. O FMC150 vem errado.", tabela: "sim", simulador: "sim", carro: false },
     { d: "Motor ligado", obs: "Já chega pelo FMC003.", tabela: "sim", simulador: "sim", carro: false },
-    { d: "Pedal do freio", obs: "O FMC150 leu certo, e o freio de mão também.", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Pedal do freio", obs: "O FMC150 leu certo.", tabela: "sim", simulador: "sim", carro: false },
     { d: "Portas", obs: "O FMC150 leu a de trás direita. Não separa as da frente e não lê a de trás esquerda.", tabela: "sim", simulador: "sim", carro: false },
     { d: "Faróis", obs: "O FMC150 leu certo o baixo e o alto.", tabela: "sim", simulador: "sim", carro: false },
     { d: "Combustível", obs: "O FMC003 e o FMC150 mostram o mesmo valor. Falta achar na rede.", tabela: "parte", simulador: "sim", carro: false },
