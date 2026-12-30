@@ -1,0 +1,137 @@
+// Dados da página de andamento. É o único arquivo que muda no dia a dia.
+// Situação das tarefas (s): "feito", "fazendo" ou "falta".
+// Situação dos equipamentos (s): "tem", "caminho", "comprar" ou "depois".
+// Meta: tabela e simulador aceitam "sim", "parte" ou "nao". carro: true só depois de medir no veículo.
+window.ANDAMENTO = {
+  atualizado: "2026-12-30",
+  manchete: "O programa do simulador está pronto. Falta a primeira escuta da rede da Hilux.",
+  resumo: "Estamos criando a nossa própria biblioteca para ler os dados dos veículos da frota, sem depender da lista de cada fabricante de rastreador.",
+
+  caminho: [
+    { t: "Ler no carro", d: "Uma placa escuta a rede da Hilux.", s: "falta" },
+    { t: "Testar na bancada", d: "O simulador finge ser o carro.", s: "fazendo" },
+    { t: "Embarcar", d: "A biblioteca vai para o rastreador.", s: "falta" },
+    { t: "Ver no painel", d: "O dado chega certo na central.", s: "falta" }
+  ],
+
+  frentes: [
+    { nome: "Compras", proximo: "Comprar a placa CAN, a fonte e a tomada OBD", tarefas: [
+      { t: "Lista de compras revisada", s: "feito" },
+      { t: "3 primeiras peças escolhidas", s: "feito" },
+      { t: "Raspberry, tablet e rastreadores na mão", s: "feito" },
+      { t: "Placa CANable escolhida, compra a confirmar", s: "fazendo" },
+      { t: "Placa CAN de 2 canais", s: "falta" },
+      { t: "Fonte ajustável, tomada OBD e bornes", s: "falta" },
+      { t: "Fusíveis, resistores, chaves e cabo", s: "falta" } ] },
+    { nome: "Simulador", proximo: "Instalar no Raspberry", tarefas: [
+      { t: "Programa que finge ser carro e caminhão", s: "feito" },
+      { t: "Tela de controle para o tablet", s: "feito" },
+      { t: "Escolha entre 5 carros da frota", s: "feito" },
+      { t: "Resultado do que o rastreador pegou", s: "feito" },
+      { t: "Instalar no Raspberry", s: "falta" },
+      { t: "Montar as ligações", s: "falta" },
+      { t: "Conferir com a placa CANable", s: "falta" },
+      { t: "Caixa impressa em 3D", s: "falta" } ] },
+    { nome: "Bibliotecas", proximo: "Confirmar os 9 dados da Hilux no carro", tarefas: [
+      { t: "Tabelas de todos os veículos num formato só", s: "feito" },
+      { t: "Contas conferidas com leituras de carros parecidos", s: "feito" },
+      { t: "Hilux: tabela de teste dos 9 dados", s: "feito" },
+      { t: "Hilux: confirmar os 9 dados da meta", s: "falta" },
+      { t: "Hilux: achar o combustível na rede", s: "falta" },
+      { t: "Hilux: cintos do passageiro e de trás", s: "falta" },
+      { t: "Pesados: modelo, ano e conector", s: "falta" } ] },
+    { nome: "Testes", proximo: "Conferir o hodômetro e o tanque com o painel da Hilux", tarefas: [
+      { t: "Roteiro da bancada", s: "feito" },
+      { t: "Roteiro da Hilux", s: "feito" },
+      { t: "Lista do que falta para o primeiro teste", s: "feito" },
+      { t: "Programa de captura ensaiado sem a placa", s: "feito" },
+      { t: "FMC003 enviando dados da Hilux", s: "feito" },
+      { t: "FMC003: conferir com o painel do carro", s: "falta" },
+      { t: "FMC150 com leitor sem corte na Hilux", s: "falta" },
+      { t: "Preparar a placa CANable", s: "falta" },
+      { t: "FMC003 de fábrica no simulador", s: "falta" },
+      { t: "FMC150 no simulador", s: "falta" },
+      { t: "Primeira escuta da rede da Hilux", s: "falta" } ] },
+    { nome: "Embarque e painel", proximo: "Aprovar a proposta de guardar os dados brutos", tarefas: [
+      { t: "Módulos pesquisados", s: "feito" },
+      { t: "Ver o que o painel já recebe", s: "feito" },
+      { t: "Preparar o painel para os dados brutos", s: "fazendo" },
+      { t: "Escolher o módulo", s: "falta" },
+      { t: "Embarcar e rodar uma semana na Hilux", s: "falta" } ] }
+  ],
+
+  metaTexto: "São os 9 dados que um rastreador de mercado já lê na Hilux. Quando a última coluna estiver cheia, a nossa biblioteca empata com a dele. Cinco deles já chegam pelo rastreador FMC003, na aba Telemetria: falta comparar com o painel do carro.",
+  meta: [
+    { d: "Velocidade", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Rotação", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Hodômetro", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Motor ligado", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Pedal do freio", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Portas", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Faróis", tabela: "sim", simulador: "sim", carro: false },
+    { d: "Combustível", obs: "Só por pergunta. Falta achar na rede.", tabela: "parte", simulador: "sim", carro: false },
+    { d: "Cintos", obs: "Faltam os de trás.", tabela: "parte", simulador: "parte", carro: false }
+  ],
+
+  // gravado: visto em carro real do mesmo modelo ou de modelo irmão; padrao: norma pública; confirmar: candidato
+  veiculos: [
+    { nome: "Toyota Hilux", foto: "hilux", gravado: 30, padrao: 3, confirmar: 21, nota: "Primeiro da fila." },
+    { nome: "Ford Ranger", foto: "ranger", gravado: 20, padrao: 0, confirmar: 9, nota: "Hodômetro, combustível e pneus já vistos em outras Ranger." },
+    { nome: "Renault Kwid elétrico", foto: "kwid", gravado: 1, padrao: 0, confirmar: 23, nota: "Dados do Dacia Spring, o irmão europeu (na foto)." },
+    { nome: "Scania", foto: "scania", gravado: 0, padrao: 16, confirmar: 7, nota: "Confirmar se a saída FMS está ativa." },
+    { nome: "Renault Oroch", foto: "oroch", gravado: 7, padrao: 0, confirmar: 13, nota: "Dados do Duster e do Sandero." },
+    { nome: "Liebherr", foto: "liebherr", gravado: 0, padrao: 16, confirmar: 0, nota: "Falta saber o modelo." },
+    { nome: "Caterpillar", foto: "cat", gravado: 0, padrao: 16, confirmar: 0, nota: "Falta saber o modelo." },
+    { nome: "Sany", desenho: "caminhao", gravado: 0, padrao: 16, confirmar: 0, nota: "Falta saber o modelo." },
+    { nome: "Jeep Renegade", foto: "renegade", gravado: 12, padrao: 0, confirmar: 3, nota: "Faltam hodômetro e combustível." }
+  ],
+
+  equipamentos: [
+    { nome: "Raspberry Pi 4", foto: "pi", s: "tem", d: "O cérebro do simulador." },
+    { nome: "Tablet", foto: "tablet", s: "tem", d: "A tela de controle." },
+    { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Encaixa na tomada OBD.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
+    { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Liga por fio na rede do carro.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
+    { nome: "Rastreador FMC650", desenho: "rastreador", s: "tem", d: "Aceita os nossos próprios códigos.", link: "https://wiki.teltonika-gps.com/view/FMC650_Manual_CAN_IO" },
+    { nome: "Placa CANable 2.0 Pro S", desenho: "usbcan", s: "comprar", d: "Escuta a rede e confere o simulador." },
+    { nome: "Placa CAN de 2 canais", desenho: "hat", s: "comprar", d: "Cria a rede do carro e a do caminhão.", link: "https://www.waveshare.com/2-ch-can-fd-hat.htm" },
+    { nome: "Fonte ajustável até 13,8 V", foto: "fonte", s: "comprar", d: "Com 12 V fixos o FMC003 trava a leitura." },
+    { nome: "Tomada OBD fêmea", desenho: "obd", s: "comprar", d: "Igual à do carro, para o rastreador." },
+    { nome: "Borne de 8 vias", desenho: "borne", s: "comprar", d: "Para módulos que ligam por fio." },
+    { nome: "Conversor para 5 V", foto: "conversor", s: "comprar", d: "Alimenta o Raspberry e o tablet." },
+    { nome: "Multímetro", foto: "multimetro", s: "comprar", d: "Só se ainda não tiver." },
+    { nome: "ESP32", foto: "esp", s: "depois", d: "Botões de verdade, se um dia quiser." }
+  ],
+
+  ganhos: [
+    { t: "Manutenção pelo km real", d: "O hodômetro chega sozinho e o aviso sai na hora certa.", usa: "Hodômetro" },
+    { t: "Combustível conferido com a nota", d: "O que entrou no tanque comparado com o que foi pago.", usa: "Combustível" },
+    { t: "Alerta de motorista em risco", d: "Cinto solto, porta aberta ou freio de mão puxado, andando.", usa: "Cintos, portas e velocidade" },
+    { t: "Aviso antes da quebra", d: "Temperatura, pressão do óleo e filtro do diesel com alarme.", usa: "Dados do motor" },
+    { t: "Bateria desligada", d: "Descobrir quando alguém corta a energia do carro.", usa: "Km desde a bateria desligada" },
+    { t: "Liberdade para trocar de módulo", d: "A biblioteca é nossa e funciona em marcas diferentes.", usa: "Biblioteca confirmada" }
+  ],
+
+  espera: [
+    "Motor e código do modelo da Hilux, e se o câmbio é automático",
+    "Marca e modelo do tablet, para desenhar a caixa",
+    "Tamanho máximo da impressora 3D",
+    "Modelo do caminhão Sany, da Liebherr e da Caterpillar"
+  ],
+
+  creditos: [
+    { nome: "Toyota Hilux", autor: "Chanokchon", licenca: "CC BY-SA 4.0", pagina: "https://commons.wikimedia.org/wiki/File:2021_Toyota_Hilux_Revo_Prerunner_Double-Cab_2.4_Mid.jpg" },
+    { nome: "Ford Ranger", autor: "玄史生", licenca: "CC0", pagina: "https://commons.wikimedia.org/wiki/File:2019_Ford_Ranger_Wildtrak_T6_(cropped).jpg" },
+    { nome: "Dacia Spring", autor: "Alexander Migl", licenca: "CC BY-SA 4.0", pagina: "https://commons.wikimedia.org/wiki/File:2023_Dacia_Spring_1X7A6282.jpg" },
+    { nome: "Scania", autor: "Alf van Beem", licenca: "domínio público", pagina: "https://commons.wikimedia.org/wiki/File:Scania_truck_R_450,_FreshLinc.JPG" },
+    { nome: "Renault Oroch", autor: "RL GNZLZ", licenca: "CC BY-SA 4.0", pagina: "https://commons.wikimedia.org/wiki/File:Renault_Duster_Oroch_Intens_2020.jpg" },
+    { nome: "Liebherr", autor: "Christoph893", licenca: "CC BY-SA 4.0", pagina: "https://commons.wikimedia.org/wiki/File:Liebherr_R956.jpg" },
+    { nome: "Caterpillar", autor: "Alf van Beem", licenca: "CC0", pagina: "https://commons.wikimedia.org/wiki/File:Caterpillar_320D_p1.JPG" },
+    { nome: "Jeep Renegade", autor: "Throwawayacc222", licenca: "CC0", pagina: "https://commons.wikimedia.org/wiki/File:2019_Jeep_Renegade_Trailhawk_white.jpg" },
+    { nome: "Raspberry Pi 4", autor: "Laserlicht", licenca: "CC BY-SA 4.0", pagina: "https://commons.wikimedia.org/wiki/File:Raspberry_Pi_4_Model_B_-_Top.jpg" },
+    { nome: "Tablet", autor: "Julien Houbrechts", licenca: "CC BY-SA 2.0", pagina: "https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_Tab_10.1.jpg" },
+    { nome: "Fonte", autor: "SparkFun Electronics", licenca: "CC BY 2.0", pagina: "https://commons.wikimedia.org/wiki/File:Mean_Well_Switching_Power_Supply_-_12VDC,_12.5A.jpg" },
+    { nome: "Conversor", autor: "Retired electrician", licenca: "CC0", pagina: "https://commons.wikimedia.org/wiki/File:XL4015-based_CC-CV_buck_converter_modules_02.jpg" },
+    { nome: "Multímetro", autor: "Cjp24", licenca: "CC BY-SA 3.0", pagina: "https://commons.wikimedia.org/wiki/File:Digital_multimeter.jpg" },
+    { nome: "ESP32", autor: "VectorVoyager", licenca: "CC BY-SA 4.0", pagina: "https://commons.wikimedia.org/wiki/File:ESP32-S3_on_paper.jpg" }
+  ]
+};
