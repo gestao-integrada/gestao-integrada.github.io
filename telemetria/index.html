@@ -108,6 +108,7 @@ th{background:#f8fafc;position:sticky;top:0;font-size:11.5px;color:var(--mut)}
 .pilha{display:flex;height:34px;border-radius:9px;overflow:hidden;background:#e2e8f0}.pilha i{display:flex;align-items:center;justify-content:center;color:#fff;font-style:normal}.pilha b{font-size:14px}
 .dd-ok{cursor:pointer;transition:box-shadow .15s}.dd-ok:hover{box-shadow:0 0 0 2px #bfdbfe}.dd-on{box-shadow:0 0 0 3px #3b82f6!important}.dd{grid-column:1/-1;border:2px solid #3b82f6;background:#f8fbff;border-radius:12px;padding:10px 12px;margin:8px 0 12px}.dd h3{margin:0;font-size:14px}.dd-tb{width:100%}.dd-tb tr[data-viag]{cursor:pointer}.dd-tb tr[data-viag]:hover{background:#eef4ff}.dd-tb .tot td{font-weight:700;border-top:2px solid var(--line)}.dd-tb .vermapa{float:none;text-align:right}.dd-tb td{white-space:nowrap}.mchip{white-space:nowrap}
 .selmot{font-size:11.5px;padding:1px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:3px}.vsel{grid-column:1/3}
+.gloss summary{cursor:pointer;font-weight:700;font-size:14px;padding:6px 0}.gloss summary small{font-weight:400;color:var(--mut)}.gl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}.gl{border:1px solid var(--line);border-left:5px solid #94a3b8;border-radius:10px;padding:10px;background:#fff;font-size:13px}.gl.ok{border-left-color:#16a34a}.gl.warn{border-left-color:#f59e0b}.gl.bad{border-left-color:#dc2626}.gl p{margin:4px 0}.gl-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.gl-h span{font-size:20px}.gl-h b{font-size:14px}.gl-h em{font-style:normal;margin-left:auto;background:#f1f5f9;border-radius:6px;padding:2px 7px;font-weight:700}.gl.bad .gl-h em{background:#fee2e2;color:#b91c1c}.gl.warn .gl-h em{background:#fef3c7;color:#92400e}.gl-h em.off{color:var(--mut);font-weight:400}
 </style>
 </head>
 <body>
@@ -637,10 +638,14 @@ function perfilViagem(v){const sv=RESUMO;RESUMO=v.ms;let t;try{t=calcExec()}fina
   const med=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
   let ate=0;for(const m of v.ms){if((+m.seg_mov||0)>=15)break;ate++}let fim=0;for(const m of [...v.ms].reverse()){if((+m.seg_mov||0)>=15)break;fim++}
   return {t,f:[t.rpmmed??0,100*t.alto/mov,100*t.eco/mov,t.vmed??0,10*(t.acel+t.freio)/Math.max(1,v.km),cn?car/cn:0,100*t.lenta/Math.max(1,t.lig),
-    med(rk),med(rmx),vm.length?vm[Math.floor(vm.length*0.9)]:0,Math.min(15,ate),Math.min(15,fim),MV.length?100*MV.filter(m=>m.vel_med>60).length/MV.length:0]}}
+    med(rk),med(rmx),vm.length?vm[Math.floor(vm.length*0.9)]:0,Math.min(15,ate),Math.min(15,fim),MV.length?100*MV.filter(m=>m.vel_med>60).length/MV.length:0,
+    mn(MV,"acel_p90"),mn(MV,"frei_p90"),mn(MV,"rpm_sobe_p90"),mn(MV,"carga_p90"),mn(MV,"vel_sd"),
+    v.ms.some(m=>m.seg_carga_alta!=null||m.carga_p90!=null)?100*v.ms.reduce((a,m)=>a+(+m.seg_carga_alta||0),0)/Math.max(1,v.ms.reduce((a,m)=>a+(+m.seg_lig||0),0)):null]}}
+const mn=(A,k)=>{const a=A.map(m=>m[k]).filter(x=>x!=null).map(Number);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
 const NOMES_F=["RPM médio","% RPM alto","% faixa econômica","velocidade média","bruscas a cada 10 km","esforço do motor","% marcha lenta",
-  "RPM por km/h (marcha que usa)","RPM máximo por minuto","velocidade de cruzeiro (90%)","min até sair depois de ligar","min parado antes de desligar","% do tempo acima de 60 km/h"];
-const PISO_F=[60,3,5,4,0.5,4,4,5,120,5,1.5,1.5,5];
+  "RPM por km/h (marcha que usa)","RPM máximo por minuto","velocidade de cruzeiro (90%)","min até sair depois de ligar","min parado antes de desligar","% do tempo acima de 60 km/h",
+  "força da arrancada (km/h por s)","força da freada (km/h por s)","RPM quando acelera","pedal: esforço nos picos","velocidade irregular (sobe e desce)","% do tempo com motor forçado (>80%)"];
+const PISO_F=[60,3,5,4,0.5,4,4,5,120,5,1.5,1.5,5,0.4,0.4,120,5,1.2,3];
 let MOTPER=[];
 const manualDe=v=>{const p=MOTPER.find(p=>v.iniT>=+new Date(p.de)&&v.iniT<=+new Date(p.ate));return p?p.motorista:null};
 // troca de turno: entre 06:30–07:45 e 18:30–20:15 a troca de motorista é provável
@@ -648,11 +653,11 @@ const trocaTurno=ms=>{const d=new Date(ms),h=+d.toLocaleString("en-US",{timeZone
 function motoristas(V){for(const v of V){v.mot=null;v.curta=false;v.manual=false;v.semelhanca=null}if(!V.length)return[];
   V.sort((a,b)=>a.iniT-b.iniT);for(const v of V){v.perf=perfilViagem(v);const n=manualDe(v);if(n){v.mot=n;v.manual=true}}
   const ok=V.filter(v=>v.mov>=3&&v.km>=1),k=NOMES_F.length,med=NOMES_F.map(()=>0),dp=NOMES_F.map(()=>1);
-  for(let i=0;i<k&&ok.length;i++){const a=ok.map(v=>v.perf.f[i]);med[i]=a.reduce((x,y)=>x+y,0)/a.length;dp[i]=Math.max(PISO_F[i],Math.sqrt(a.reduce((x,y)=>x+(y-med[i])**2,0)/a.length))}
-  const z=v=>v.perf.f.map((x,i)=>(x-med[i])/dp[i]),dist=(a,b)=>Math.sqrt(a.reduce((s,x,i)=>s+(x-b[i])**2,0)/k);
+  for(let i=0;i<k&&ok.length;i++){const a=ok.map(v=>v.perf.f[i]).filter(x=>x!=null);if(!a.length)continue;med[i]=a.reduce((x,y)=>x+y,0)/a.length;dp[i]=Math.max(PISO_F[i],Math.sqrt(a.reduce((x,y)=>x+(y-med[i])**2,0)/a.length))}
+  const z=v=>v.perf.f.map((x,i)=>x==null?null:(x-med[i])/dp[i]),dist=(a,b)=>{let s=0,c=0;a.forEach((x,i)=>{if(x!=null&&b[i]!=null){s+=(x-b[i])**2;c++}});return c?Math.sqrt(s/c):9};
   const G=new Map(),grupo=n=>{if(!G.has(n))G.set(n,{n,vs:[],zs:[]});return G.get(n)};
   const add=(v,n)=>{const g=grupo(n);v.mot=n;g.vs.push(v);if(ok.includes(v))g.zs.push(z(v))};
-  const cent=g=>g.zs.length?g.zs[0].map((_,i)=>g.zs.reduce((a,x)=>a+x[i],0)/g.zs.length):null;
+  const cent=g=>g.zs.length?g.zs[0].map((_,i)=>{const a=g.zs.map(x=>x[i]).filter(x=>x!=null);return a.length?a.reduce((p,q)=>p+q,0)/a.length:null}):null;
   for(const v of V)if(v.manual)add(v,v.mot);
   // 1º as rotas com dado suficiente, em ordem de horário: perfil mais parecido + continuidade (mesmo motorista da rota anterior se voltou a ligar em até 20 min fora da troca de turno)
   let ant=null;
@@ -669,7 +674,7 @@ function motoristas(V){for(const v of V){v.mot=null;v.curta=false;v.manual=false
     v.curta=true;add(v,viz?viz.mot:1)}
   const L=[...G.values()].sort((a,b)=>a.n-b.n);
   for(const g of L){const sv=RESUMO;RESUMO=g.vs.flatMap(v=>v.ms);try{g.t=calcExec()}finally{RESUMO=sv}g.km=g.vs.reduce((a,v)=>a+v.km,0);
-    const base=g.vs.filter(v=>!v.curta).length?g.vs.filter(v=>!v.curta):g.vs;g.f=NOMES_F.map((_,i)=>base.reduce((a,v)=>a+v.perf.f[i],0)/base.length);g.manuais=g.vs.filter(v=>v.manual).length}
+    const base=g.vs.filter(v=>!v.curta).length?g.vs.filter(v=>!v.curta):g.vs;g.f=NOMES_F.map((_,i)=>{const a=base.map(v=>v.perf.f[i]).filter(x=>x!=null);return a.length?a.reduce((p,q)=>p+q,0)/a.length:null});g.manuais=g.vs.filter(v=>v.manual).length}
   return L}
 async function marcarMot(v,n){try{await rpc("tlt_motorista_marcar",{p_token:TOKEN,p_imei:IMEI,p_de:new Date(v.iniT-6e4).toISOString(),p_ate:new Date(v.fimT+6e4).toISOString(),p_motorista:n||null});
   MOTPER=await rpc("tlt_motoristas_ler",{p_token:TOKEN,p_imei:IMEI})||[];desenhar()}catch(e){alert("Não consegui gravar: "+e.message)}}
@@ -683,7 +688,7 @@ const UN_F=[v=>num(v)+" rpm",v=>num(v)+"%",v=>num(v)+"%",v=>num(v)+" km/h",v=>nu
 function secMotoristas(){const V=viagens(),G=motoristas(V);
   if(!G.length)return `<p class="sub">Precisa de pelo menos uma rota com 3 min andando e 1 km. Escolha um período maior.</p>`;
   const ord=[...G].sort((a,b)=>(b.t.nota??0)-(a.t.nota??0));const sel=G.find(g=>g.n===MOT_SEL);
-  return `<p class="sub">Estimativa: o rastreador não sabe quem dirige. Comparo cada rota por 13 itens do jeito de dirigir (RPM, marcha usada, rotação máxima, velocidade de cruzeiro, bruscas, esforço, marcha lenta, tempo até sair e antes de desligar…) e pela sequência dos horários (troca de turno às ~7h e ~19h). <b>✋ = você confirmou</b>: corrija quem dirigiu em qualquer rota e o sistema aprende o perfil daquele motorista para as próximas. <b>Clique num motorista</b> para ver as rotas dele e o que derrubou a nota.</p>
+  return `<p class="sub">Estimativa: o rastreador não sabe quem dirige. Comparo cada rota por 19 itens do jeito de dirigir (RPM, marcha usada, força da arrancada e da freada, RPM quando acelera, pedal nos picos, velocidade de cruzeiro e irregular, bruscas, esforço, marcha lenta, tempo até sair e antes de desligar…) e pela sequência dos horários (troca de turno às ~7h e ~19h). <b>✋ = você confirmou</b>: corrija quem dirigiu em qualquer rota e o sistema aprende o perfil daquele motorista para as próximas. <b>Clique num motorista</b> para ver as rotas dele e o que derrubou a nota.</p>
    <div class="kpis">${ord.map(g=>`<div class="kpi mot-c ${g.n===MOT_SEL?"on":""}" data-mot="${g.n}" style="border-left:5px solid ${COR_MOT[(g.n-1)%10]}"><div class="ki">🧑‍✈️</div><div><span>Motorista ${g.n}</span><b>Nota ${g.t.nota??"—"}</b><small>${g.vs.length} rota${g.vs.length>1?"s":""} · ${num(g.km,1)} km${g.t.kml?" · "+num(g.t.kml,1)+" km/l":""}</small></div></div>`).join("")}</div>
    ${sel?detMotorista(sel,G):`<div class="chart"><h3>Quem dirigiu cada rota</h3>${V.filter(v=>v.mot).sort((a,b)=>b.iniT-a.iniT).map(v=>linhaRota(v,true)).join("")}</div>`}`}
 function linhaRota(v,comMot){const d=v.perf.t.desc.filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,2);
@@ -788,6 +793,37 @@ function drill(tit,d){const V=viagens();motoristas(V);V.sort((a,b)=>b.iniT-a.ini
    ${d.tot?`<tr class="tot"><td colspan="3">Total das rotas</td><td>${num(V.reduce((a,v)=>a+v.km,0),1)}</td><td><b>${d.tot(V)}</b></td><td></td></tr>`:""}</table>
    <p class="sub" style="font-size:11.5px">Rota = de ligar até desligar a ignição. O número do topo vale para o período inteiro escolhido, então pode diferir um pouco da soma das rotas (minutos fora de rota, rotas que começaram antes do período).</p>`:`<p class="sub">Nenhuma rota no período.</p>`}</div>`}
 document.addEventListener("click",e=>{if(e.target.closest("[data-ddf]")){DD_ABERTO=null;document.querySelectorAll(".dd").forEach(x=>x.remove());document.querySelectorAll(".dd-on").forEach(x=>x.classList.remove("dd-on"))}});
+// ---- o que cada sensor do carro significa (Executivo e Gráficos)
+const GLOSS=[
+ {id:[32],ic:"🌡️",nome:"Temperatura do motor (arrefecimento)",oque:"Temperatura da água do radiador, que mostra o quanto o motor está quente.",normal:"80 a 100 °C com o motor já aquecido.",
+  st:v=>v>105?["bad","superaquecendo"]:v>100?["warn","quente"]:v<70?["warn","motor frio"]:["ok","normal"],causa:"Acima de 105 °C por vários minutos pode queimar a junta do cabeçote e até fundir o motor (falta de água, ventoinha ou bomba d'água). Andar muito abaixo de 70 °C gasta mais diesel e desgasta mais."},
+ {id:[36],ic:"⚙️",nome:"Rotação do motor (RPM)",oque:"Quantas voltas por minuto o motor dá.",normal:"Parado: 700 a 850 rpm. Andando: 1.000 a 2.200 rpm (faixa econômica do diesel).",
+  st:v=>v>3000?["bad","muito alta"]:v>2500?["warn","alta"]:["ok","normal"],causa:"Muito tempo acima de 3.000 rpm gasta mais diesel e desgasta motor, embreagem e turbo. Lenta oscilando ou abaixo de 600 rpm pode ser bico injetor ou filtro de diesel."},
+ {id:[31],ic:"💪",nome:"Carga do motor (esforço)",oque:"Quanto da força máxima o motor está usando agora, em %.",normal:"Parado: 10 a 25%. Andando no plano: 20 a 60%. Subida ou arrancada: até 100% por pouco tempo.",
+  st:v=>v>85?["warn","esforço alto"]:["ok","normal"],causa:"Muito tempo acima de 80% (marcha errada, carga pesada, pé no fundo) aumenta consumo, temperatura e desgaste. Carga alta parado pode ser ar-condicionado ou algo travando."},
+ {id:[40],ic:"🌬️",nome:"MAF: ar que entra no motor",oque:"Sensor de fluxo de ar (MAF): mede quantos gramas de ar por segundo o motor está puxando. Mais ar = mais diesel queimado. É com ele que estimamos o consumo.",normal:"Parado: 5 a 10 g/s. Acelerando: 30 a 90 g/s nesta Hilux.",
+  st:v=>["ok","—"],causa:"Se, acelerando forte, o ar fica baixo para a rotação, o filtro de ar ou o próprio sensor pode estar sujo: o motor perde força, solta fumaça preta e gasta mais. Ação: limpar ou trocar o filtro de ar e limpar o sensor."},
+ {id:[39],ic:"🌀",nome:"Temperatura do ar de admissão",oque:"Temperatura do ar que entra no motor, depois do turbo e do intercooler (radiador do ar).",normal:"Perto da temperatura ambiente, até uns 20 °C acima.",
+  st:(v,a)=>a!=null&&v-a>30?["warn","bem acima do ambiente"]:v>60?["warn","alta"]:["ok","normal"],causa:"Ar muito quente por muito tempo (intercooler sujo, entupido ou mangueira solta) faz o motor perder força, esquentar mais e desgastar o turbo."},
+ {id:[53],ic:"☀️",nome:"Temperatura ambiente",oque:"Temperatura do ar fora do carro, lida pelo próprio carro.",normal:"Em Paragominas, uns 22 a 38 °C.",
+  st:v=>v<5||v>55?["warn","valor estranho"]:["ok","normal"],causa:"Não causa defeito. Ajuda a entender o consumo (calor = mais ar-condicionado e mais tempo parado ligado). Valor absurdo (ex.: −40 °C) indica sensor com defeito."},
+ {id:[50],ic:"🧭",nome:"Pressão barométrica",oque:"Pressão do ar da região, em kPa. A central do motor usa para ajustar a injeção de diesel e o turbo.",normal:"Perto do nível do mar: 98 a 102 kPa.",
+  st:v=>v<90||v>106?["warn","fora do esperado"]:["ok","normal"],causa:"Se, no mesmo lugar, marcar bem diferente do normal, o sensor está com defeito: o motor pode perder força e soltar fumaça."},
+ {id:[66],ic:"🔋",nome:"Bateria do carro (tensão externa)",oque:"Tensão da bateria do veículo medida pelo rastreador.",normal:"Ligado: 13,5 a 14,5 V (alternador carregando). Desligado: 12,4 a 12,8 V.",
+  st:(v,_,ign)=>ign?(v<13?["bad","alternador não carrega"]:v>15?["bad","tensão alta"]:["ok","carregando"]):(v<12.2?["warn","bateria fraca"]:["ok","normal"]),causa:"Desligado abaixo de 12,2 V = bateria fraca, risco de não pegar de manhã. Ligado abaixo de 13 V = alternador ou correia com problema. Acima de 15 V = regulador com defeito, pode queimar módulos e lâmpadas."},
+ {id:[51],ic:"🖥️",nome:"Tensão da central do motor (ECU)",oque:"Tensão que chega na central eletrônica do motor (lida pela OBD).",normal:"Ligado: 13,5 a 14,5 V.",st:v=>v<12.5||v>15?["warn","fora do normal"]:["ok","normal"],causa:"Igual à bateria: tensão baixa ou alta faz a central falhar e acender luzes no painel."},
+ {id:[30],ic:"🚨",nome:"Falhas gravadas na central (DTC)",oque:"Quantos códigos de falha o motor tem guardados agora.",normal:"0.",st:v=>v>0?["bad",v+" falha(s)"]:["ok","sem falha"],causa:"Qualquer número acima de 0 acende (ou já acendeu) a luz de injeção. Precisa de um scanner na oficina para ler qual é o código e consertar."},
+ {id:[43,54],ic:"⚠️",nome:"Distância e tempo com a luz de injeção acesa",oque:"Quanto o carro já andou com a luz de falha (MIL) acesa.",normal:"0 km e 0 min.",st:v=>v>0?["bad","andando com falha"]:["ok","normal"],causa:"Se estiver subindo, o carro está rodando com defeito ativo. Quanto mais tempo assim, maior o risco do defeito piorar (ex.: injeção, filtro de partículas)."},
+ {id:[49,55],ic:"🧹",nome:"Distância e tempo desde que limparam os códigos",oque:"Quanto o carro andou desde a última vez que alguém apagou as falhas com um scanner.",normal:"Número grande (meses).",st:v=>["ok","—"],causa:"Se o número cair de repente para perto de zero, alguém apagou as falhas há pouco tempo. Vale perguntar na oficina qual era o defeito."},
+ {id:[59],ic:"💉",nome:"Avanço da injeção",oque:"Em que momento do giro do motor o diesel é injetado, em graus. Quem controla é a central do motor.",normal:"Varia sozinho com rotação e carga.",st:v=>["ok","—"],causa:"Serve para o mecânico. Valores muito diferentes do normal, junto com fumaça ou falha, podem indicar problema na injeção."},
+ {id:[390,48],ic:"🛢️",nome:"Nível de combustível",oque:"Quanto diesel tem no tanque, pela boia do tanque (o mesmo do painel).",normal:"Sobe só quando abastece; desce aos poucos rodando.",st:v=>["ok","—"],causa:"Queda grande e rápida com o carro parado pode indicar vazamento ou retirada de diesel. Balança em curva e subida (é normal)."},
+ {id:[759],ic:"⛽",nome:"Tipo de combustível",oque:"Combustível informado pela central do motor.",normal:"4 = diesel.",st:v=>["ok",v==4?"diesel":"código "+v],causa:"Só informativo."}];
+function glossario(titulo){const g=id=>ULT[id]?valor(id,ULT[id].v):null,ign=ULT[239]?+ULT[239].v===1:false,amb=g(53)?g(53).n:null;
+  return `<details class="gloss" ${titulo?"open":""}><summary>📖 ${titulo||"O que cada sensor do carro significa"} <small>(clique para abrir/fechar)</small></summary>
+  <p class="sub">Esses dados vêm da tomada OBD do carro (a mesma que a oficina usa com o scanner). "Agora" é o último valor que o rastreador mandou.</p>
+  <div class="gl-grid">${GLOSS.map(x=>{const vs=x.id.map(g).filter(Boolean),v=vs[0];const st=v&&v.n!=null?x.st(v.n,amb,ign):null;
+   return `<div class="gl ${st?st[0]:""}"><div class="gl-h"><span>${x.ic}</span><b>${esc(x.nome)}</b>${v?`<em>${vs.map(y=>esc(y.txt)).join(" · ")}${st&&st[1]!=="—"?` · ${st[1]}`:""}</em>`:`<em class="off">sem leitura agora</em>`}</div>
+    <p><b>O que é:</b> ${x.oque}</p><p><b>Normal:</b> ${x.normal}</p><p><b>Se ficar fora do normal:</b> ${x.causa}</p><small class="sub">Código no rastreador: ${x.id.map(i=>"IO "+i).join(", ")}</small></div>`}).join("")}</div></details>`}
 function vGerencia(){
   GRAF=[];
   if(!RESUMO.length){$("a-gerencia").innerHTML=`<div class="vazio">Sem resumo no período. O resumo por minuto é montado a cada 2 minutos a partir dos registros que chegam.</div>`;return}
@@ -849,6 +885,7 @@ function vGerencia(){
    ${sTemp.length>2?linhas("Temperatura ao longo do período",[{nome:"Temperatura",un:"°C",cor:"#dc2626",pts:sTemp,area:true}],{gap:20*6e4,alt:160,min:40,max:110,faixas:[[80,100,"#dcfce7"]],refs:[[100,"#dc2626","100 °C"]],expl:"Faixa verde = temperatura normal de trabalho. Subida no começo = motor esquentando."}):""}`)}
   ${secao("🛣️","Quilometragem","#64748b",`
    ${Object.keys(t.porHora).length>1?`<div class="chart"><h3>Quilômetros por hora do dia</h3>${colunas(Object.entries(t.porHora).map(([h,v])=>[h+"h",v]),v=>num(v,1)+" km","#2563eb")}</div>`:`<p class="sub">${num(t.km,1)} km (${t.kmFonte}).</p>`}`)}
+  ${secao("📖","Sensores do carro: o que cada um significa","#7c3aed",glossario("Abrir explicação de cada sensor (temperatura, ar, pressão, carga, bateria, falhas…)"))}
   <details class="sub" style="margin-top:8px"><summary>Como cada número é calculado</summary>
    <p><b>Nota do motorista</b>: começa em 100 e perde pontos (cada item tem um teto): marcha lenta acima de 20% do tempo ligado, menos de 60% do tempo andando na faixa econômica, RPM acima de 3.000, tempo acima de 80 e de 100 km/h, e arrancadas e freadas bruscas a cada 100 km.</p>
    <p><b>Consumo</b>: o motor diesel queima cerca de 1 g de diesel para cada ${AR_COMB} g de ar. O rastreador lê o ar que entra no motor (sensor MAF) a cada registro, então dá para estimar o diesel gasto desde o primeiro minuto (margem de uns 20%). Depois de 50 km rodados, o valor principal passa a ser a queda do nível do tanque (suavizado por 15 min, somando só as quedas), que é medida e não estimativa. O ideal é conferir com a nota de abastecimento.</p>
@@ -908,9 +945,9 @@ function vGraficos(){
   let h=`<p class="sub">${usaDet?"Segundo a segundo.":"Um ponto por minuto. Para ver segundo a segundo escolha \"Últimas 2 h\"."} Passe o mouse (ou o dedo) no gráfico para ler o valor. A faixa verde é o normal; linha vermelha é o limite.</p>`;
   let S;
   if(usaDet){const s=id=>HIST.map(r=>[+new Date(r.ts),id==="vel"?r.vel:V(r,id)]).filter(p=>p[1]!=null),alt=(a,b)=>{const x=s(a);return x.length?x:s(b)};
-    S={vel:s("vel"),rpm:alt(36,85),temp:alt(32,115),carga:alt(31,114),comb:alt(390,84),volt:s(66),lph:s(40).map(([x,v])=>[x,v*3600/AR_COMB/DENS_DIESEL])};
+    S={vel:s("vel"),rpm:alt(36,85),temp:alt(32,115),carga:alt(31,114),comb:alt(390,84),volt:s(66),adm:s(39),amb:s(53),maf:s(40),baro:s(50),lph:s(40).map(([x,v])=>[x,v*3600/AR_COMB/DENS_DIESEL])};
   }else if(RESUMO.length>1){const s=k=>RESUMO.filter(m=>m[k]!=null).map(m=>[+new Date(m.minuto),+m[k]]);
-    S={vel:s("vel_max"),rpm:s("rpm_med"),temp:s("temp_max"),carga:s("carga_med"),comb:s("comb_l"),volt:s("tensao_min"),lph:RESUMO.filter(m=>litrosMin(m)!=null&&m.seg_lig>0).map(m=>[+new Date(m.minuto),litrosMin(m)*3600/m.seg_lig])};
+    S={vel:s("vel_max"),rpm:s("rpm_med"),temp:s("temp_max"),carga:s("carga_med"),comb:s("comb_l"),volt:s("tensao_min"),adm:s("adm_temp"),amb:s("amb_temp"),maf:s("maf_med"),baro:s("baro"),lph:RESUMO.filter(m=>litrosMin(m)!=null&&m.seg_lig>0).map(m=>[+new Date(m.minuto),litrosMin(m)*3600/m.seg_lig])};
   }else{$("a-graficos").innerHTML=h+`<div class="vazio">Sem dados suficientes no período para gráficos.</div>`;return}
   const G=(tit,expl,nome,un,cor,pts,o)=>linhas(tit,[{nome,un,cor,pts,area:true}],{alt:170,expl,...o});
   h+=`<div class="duas">`
@@ -920,8 +957,12 @@ function vGraficos(){
    +G("🛢️ Diesel no tanque","Litros no tanque pelo painel do carro. Balança em curvas e subidas.","Tanque","l","#16a34a",S.comb,{auto:true})
    +G("🌡️ Temperatura do motor","Verde = temperatura normal de trabalho (80 a 100 °C).","Temperatura","°C","#dc2626",S.temp,{min:40,max:110,faixas:[[80,100,"#dcfce7"]],refs:[[100,"#dc2626","100"]]})
    +G("💪 Esforço do motor (carga)","Quanto da força máxima o motor está usando. Alto = arrancada, subida ou carga pesada; perto de zero = descendo ou parado.","Esforço","%","#ca8a04",S.carga,{min:0,max:100,faixas:[[0,60,"#dcfce7"]]})
+   +(S.adm.length>2?linhas("🌀 Temperatura do ar: entrando no motor x ambiente",[{nome:"Ar de admissão",un:"°C",cor:"#db2777",pts:S.adm},{nome:"Ambiente",un:"°C",cor:"#f59e0b",pts:S.amb}],{alt:170,auto:true,expl:"O ar que entra no motor (depois do turbo e do intercooler) deve ficar perto do ar de fora. Muito acima, por muito tempo = intercooler sujo, motor perde força."}):"")
+   +(S.maf.length>2?G("🌬️ Ar que entra no motor (MAF)","Gramas de ar por segundo. Mais ar = mais diesel queimado; é daqui que sai o consumo estimado. Parado: 5 a 10 g/s.","Ar","g/s","#0ea5e9",S.maf,{min:0}):"")
+   +(S.baro.length>2?G("🧭 Pressão barométrica","Pressão do ar da região. A central usa para ajustar a injeção. Normal perto de 100 kPa; não deve mudar muito.","Pressão","kPa","#64748b",S.baro,{min:90,max:105,faixas:[[98,102,"#dcfce7"]]}):"")
    +G("🔋 Bateria do veículo","Com motor ligado o normal é 13,5 a 14,5 V (alternador carregando). Desligado, uns 12,6 V.","Bateria","V","#ea580c",S.volt,{min:11,max:15,faixas:[[13.5,14.5,"#dcfce7"]]})
    +`</div>`;
+  h+=glossario("O que cada sensor do carro significa");
   $("a-graficos").innerHTML=h;ligarHover();
 }
 
