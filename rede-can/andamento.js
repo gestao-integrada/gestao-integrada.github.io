@@ -3,8 +3,8 @@
 // Situação dos equipamentos (s): "comprar", "confirmar", "caminho" (já comprado), "tem" ou "depois".
 // Meta: tabela e simulador aceitam "sim", "parte" ou "nao". carro: true só depois de medir no veículo.
 window.ANDAMENTO = {
-  atualizado: "2026-12-30",
-  manchete: "O FMC150 leu a Hilux. No Renegade já manda o trajeto, mas falta o motor.",
+  atualizado: "2026-12-31",
+  manchete: "O FMC150 leu a Hilux. No Renegade, o motor ainda não aparece pela tomada OBD.",
   resumo: "Estamos criando a nossa própria biblioteca para ler os dados dos veículos da frota, sem depender da lista de cada fabricante de rastreador.",
 
   caminho: [
@@ -43,7 +43,7 @@ window.ANDAMENTO = {
       { t: "Hilux: achar o combustível na rede", s: "falta" },
       { t: "Hilux: cintos do passageiro e de trás", s: "falta" },
       { t: "Pesados: modelo, ano e conector", s: "falta" } ] },
-    { nome: "Testes", proximo: "Reenviar o arquivo do Renegade ao FMC150 e conferir se o motor aparece", tarefas: [
+    { nome: "Testes", proximo: "Testar o FMC003 no Renegade e voltar o FMC150 para a Hilux", tarefas: [
       { t: "Roteiro da bancada", s: "feito" },
       { t: "Roteiro da Hilux", s: "feito" },
       { t: "Lista do que falta para o primeiro teste", s: "feito" },
@@ -56,7 +56,9 @@ window.ANDAMENTO = {
       { t: "FMC150: porta do motorista, setas e pisca-alerta", s: "feito" },
       { t: "Marcha calculada por rotação e velocidade: tirar a dúvida entre 3ª e 5ª", s: "fazendo" },
       { t: "Renegade: trajeto, velocidade por GPS e tensão da bateria chegando", s: "feito" },
-      { t: "Renegade: dados do motor pelo FMC150", s: "fazendo" },
+      { t: "Renegade: primeira viagem gravada, cerca de 68 km", s: "feito" },
+      { t: "Renegade: arquivo certo no FMC150, mas sem dados do motor. Descobrir o motivo", s: "fazendo" },
+      { t: "Renegade: comparar com o FMC003", s: "falta" },
       { t: "Achar 4x4, ré, ar-condicionado e limpador", s: "falta" },
       { t: "Hilux: portas do carona e de trás esquerda", s: "falta" },
       { t: "Conferir combustível e rotação com o painel do carro", s: "falta" },
@@ -118,7 +120,7 @@ window.ANDAMENTO = {
     { nome: "Cartão microSD de 32 GB", desenho: "cartao", s: "tem", d: "Já está no Raspberry." },
     { nome: "Tablet LG de 10 polegadas", foto: "tablet", s: "tem", d: "A tela de controle." },
     { nome: "Rastreador FMC003", desenho: "obdplug", s: "tem", d: "Já roda na Hilux e envia ao painel.", link: "https://www.teltonika-gps.com/products/trackers/obd-data/fmc003" },
-    { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Testado na Hilux em 30/12. Agora está no Renegade.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
+    { nome: "Rastreador FMC150", desenho: "rastreador", s: "tem", d: "Leu a Hilux em 30/12. No Renegade, ainda sem dados do motor.", link: "https://teltonika-gps.com/products/trackers/FMC150" },
     { nome: "Rastreador FMC650", desenho: "rastreador", s: "tem", d: "Aceita os nossos próprios códigos.", link: "https://wiki.teltonika-gps.com/view/FMC650_Manual_CAN_IO" },
     { nome: "Leitor por indução ECAN02", desenho: "inducao", s: "tem", d: "Lê a rede por fora do fio. Falta localizar.", link: "https://wiki.teltonika-gps.com/view/ECAN02" },
     { nome: "Tomada OBD", desenho: "obd", s: "tem", d: "Igual à do carro. Conferir se é fêmea." },
@@ -143,7 +145,7 @@ window.ANDAMENTO = {
 
   espera: [
     "Modelo da câmera que leu o 4x4 e em que fios ela estava ligada",
-    "Motor do Renegade, como está no documento",
+    "Esquema de ligação do Renegade, pedido ao vendedor da Teltonika",
     "Se o porta-fusível é de vidro ou de lâmina",
     "Marca e modelo do tablet, para desenhar a caixa",
     "Tamanho máximo da impressora 3D",
